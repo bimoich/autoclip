@@ -92,13 +92,9 @@ class DesktopServiceManager:
         try:
             server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            from backend.core.remote_auth import is_remote_access_enabled
+            from backend.core.remote_auth import get_remote_port, is_remote_access_enabled
             if is_remote_access_enabled():
-                raw_port = os.getenv("AUTOCLIP_PORT", "").strip()
-                try:
-                    desired_port = int(raw_port) if raw_port else (self.config.port or 8000)
-                except ValueError:
-                    desired_port = 8000
+                desired_port = get_remote_port(self.config.port or 8000)
                 try:
                     server_socket.bind((self.config.host, desired_port))
                 except OSError as bind_err:

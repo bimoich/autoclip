@@ -48,7 +48,10 @@ def allowed_origins() -> list[str]:
 
 def allowed_hosts() -> tuple[str, ...]:
     raw = os.getenv("AUTOCLIP_ALLOWED_HOSTS", "")
-    return tuple(h.strip().lower() for h in raw.split(",") if h.strip())
+    env_hosts = [h.strip().lower() for h in raw.split(",") if h.strip()]
+    from backend.core.remote_auth import get_config_allowed_hosts
+    config_hosts = get_config_allowed_hosts()
+    return tuple(dict.fromkeys([*env_hosts, *config_hosts]))
 
 
 def is_host_allowed(hostname: str, extra_hosts: Iterable[str] | None = None) -> bool:

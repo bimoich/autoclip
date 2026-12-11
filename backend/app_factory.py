@@ -32,8 +32,11 @@ from backend.core.local_origin_guard import LocalOriginGuard, allowed_origins
 from backend.core.remote_auth import (
     REMOTE_TOKEN_COOKIE,
     RemoteAuthMiddleware,
+    build_remote_config_payload,
+    get_remote_port,
     get_remote_token,
     is_remote_access_enabled,
+    save_remote_config,
 )
 
 logger = logging.getLogger(__name__)
@@ -42,6 +45,14 @@ WEB_DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 class RemotePairRequest(BaseModel):
     token: str
+
+
+class RemoteAccessConfigUpdate(BaseModel):
+    enabled: bool | None = None
+    port: int | None = None
+    allowed_hosts: str | None = None
+    public_url: str | None = None
+    rotate_token: bool = False
 
 def create_app(mode: str = "web") -> FastAPI:
     """
@@ -87,6 +98,8 @@ def create_app(mode: str = "web") -> FastAPI:
     
     # 设置应用状态
     app.state.mode = mode
+    app.state.remote_access_boot_enabled = is_remote_access_enabled()
+    app.state.remote_access_boot_port = get_remote_port()
     if mode == "desktop":
         from backend.api.v1.replay_channels import router as replay_router
         app.include_router(replay_router, prefix="/api/v1/replay-channels")
@@ -314,6 +327,29 @@ def create_app(mode: str = "web") -> FastAPI:
             "default_category": "default"
         }
     
+    @app.get("/api/v1/remote-access/config")
+    async def get_remote_access_config():
+        restart_required = (
+            is_remote_access_enabled() != app.state.remote_access_boot_enabled
+            or get_remote_port() != app.state.remote_access_boot_port
+        )
+        return build_remote_config_payload(restart_required=restart_required)
+
+    @app.put("/api/v1/remote-access/config")
+    async def update_remote_access_config(payload: RemoteAccessConfigUpdate):
+        save_remote_config(
+            enabled=payload.enabled,
+            port=payload.port,
+            allowed_hosts=payload.allowed_hosts,
+            public_url=payload.public_url,
+            rotate_token=payload.rotate_token,
+        )
+        restart_required = (
+            is_remote_access_enabled() != app.state.remote_access_boot_enabled
+            or get_remote_port() != app.state.remote_access_boot_port
+        )
+        return build_remote_config_payload(restart_required=restart_required)
+
     @app.post("/api/v1/auth/pair")
     async def pair_remote_access(payload: RemotePairRequest, request: Request):
         """Validate remote access token and set an HttpOnly cookie for native media/downloads."""
