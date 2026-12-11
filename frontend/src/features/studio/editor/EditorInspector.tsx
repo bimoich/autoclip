@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import { Modal, Switch, message } from 'antd'
 import { getLocale, t } from '../../../i18n'
 import { pipInstallErrorText } from '../../../utils/pipInstallError'
@@ -56,7 +56,7 @@ function autoGrowTextarea(el: HTMLTextAreaElement | null) {
   el.style.height = `${el.scrollHeight}px`
 }
 
-export default function EditorInspector({
+function EditorInspector({
   draft,
   patch,
   templateEditable,
@@ -859,3 +859,5 @@ export default function EditorInspector({
     </aside>
   )
 }
+
+export default memo(EditorInspector)

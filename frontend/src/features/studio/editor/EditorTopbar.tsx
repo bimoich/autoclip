@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useRef, useState } from 'react'
 import { t } from '../../../i18n'
 import { Icon } from '../../../ui'
 import { useTheme } from '../../../context/ThemeContext'
@@ -36,7 +36,7 @@ const CaretIcon = () => (
   </svg>
 )
 
-export default function EditorTopbar({
+function EditorTopbar({
   draft,
   saveStatus,
   canUndo,
@@ -268,3 +268,5 @@ export default function EditorTopbar({
     </header>
   )
 }
+
+export default memo(EditorTopbar)

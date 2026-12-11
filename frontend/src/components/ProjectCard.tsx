@@ -28,15 +28,6 @@ import { useFlag } from '../analytics/flags'
 //   getProgressStatus 
 // } from '../utils/statusUtils'
 import dayjs from 'dayjs'
-import relativeTime from 'dayjs/plugin/relativeTime'
-import timezone from 'dayjs/plugin/timezone'
-import utc from 'dayjs/plugin/utc'
-import 'dayjs/locale/zh-cn'
-
-dayjs.extend(relativeTime)
-dayjs.extend(timezone)
-dayjs.extend(utc)
-dayjs.locale('zh-cn')
 
 // Tracks which project ids have already had a best-effort auto-start, surviving
 // component remounts (the list briefly unmounts while HomePage shows its
@@ -76,8 +67,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
   const creative = project.settings?.creative || project.processing_config?.creative
   const isVisual = ['highlight', 'promo'].includes(creative?.goal)
   const isManaged = isVisual || !!project.settings?.smart_import || !!project.processing_config?.smart_import
-  const [videoThumbnail, setVideoThumbnail] = useState<string | null>(null)
-  const [thumbnailLoading, setThumbnailLoading] = useState(false)
+  const videoThumbnail = project.thumbnail || null
   const [isRetrying, setIsRetrying] = useState(false)
   const retryLock = useRef(false)
   const [retryError, setRetryError] = useState('')
@@ -95,140 +85,7 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
     return categoryMap[category || 'default'] || categoryMap.default
   }
 
-  // 缩略图缓存管理
-  const thumbnailCacheKey = `thumbnail_${project.id}`
-  
-  // 生成项目视频缩略图（带缓存）
-  useEffect(() => {
-    const generateThumbnail = async () => {
-      // 优先使用后端提供的缩略图
-      if (project.thumbnail) {
-        setVideoThumbnail(project.thumbnail)
-        console.log(`使用后端提供的缩略图: ${project.id}`)
-        return
-      }
-      
-      if (!project.video_path) {
-        console.log('项目没有视频路径:', project.id)
-        return
-      }
-      
-      // 检查缓存
-      const cachedThumbnail = localStorage.getItem(thumbnailCacheKey)
-      if (cachedThumbnail) {
-        setVideoThumbnail(cachedThumbnail)
-        return
-      }
-      
-      setThumbnailLoading(true)
-      
-      try {
-        const video = document.createElement('video')
-        video.crossOrigin = 'anonymous'
-        video.muted = true
-        video.preload = 'metadata'
-        
-        // 尝试多个可能的视频文件路径
-        const possiblePaths = [studioApi.source(project.id)]
-        
-        let videoLoaded = false
-        
-        for (const path of possiblePaths) {
-          if (videoLoaded) break
-          
-          try {
-            const videoUrl = path
-            console.log('尝试加载视频:', videoUrl)
-            
-            await new Promise((resolve, reject) => {
-              const timeoutId = setTimeout(() => {
-                reject(new Error(t("视频加载超时")))
-              }, 10000) // 10秒超时
-              
-              video.onloadedmetadata = () => {
-                clearTimeout(timeoutId)
-                console.log('视频元数据加载成功:', videoUrl)
-                video.currentTime = Math.min(5, video.duration / 4) // 取视频1/4处或5秒处的帧
-              }
-              
-              video.onseeked = () => {
-                clearTimeout(timeoutId)
-                try {
-                  const canvas = document.createElement('canvas')
-                  const ctx = canvas.getContext('2d')
-                  if (!ctx) {
-                    reject(new Error(t("无法获取canvas上下文")))
-                    return
-                  }
-                  
-                  // 设置合适的缩略图尺寸
-                  const maxWidth = 320
-                  const maxHeight = 180
-                  const aspectRatio = video.videoWidth / video.videoHeight
-                  
-                  let width = maxWidth
-                  let height = maxHeight
-                  
-                  if (aspectRatio > maxWidth / maxHeight) {
-                    height = maxWidth / aspectRatio
-                  } else {
-                    width = maxHeight * aspectRatio
-                  }
-                  
-                  canvas.width = width
-                  canvas.height = height
-                  ctx.drawImage(video, 0, 0, width, height)
-                  
-                  const thumbnail = canvas.toDataURL('image/jpeg', 0.7)
-                  setVideoThumbnail(thumbnail)
-                  
-                  // 缓存缩略图
-                  try {
-                    localStorage.setItem(thumbnailCacheKey, thumbnail)
-                  } catch (e) {
-                    // 如果localStorage空间不足，清理旧缓存
-                    const keys = Object.keys(localStorage).filter(key => key.startsWith('thumbnail_'))
-                    if (keys.length > 50) { // 保留最多50个缩略图缓存
-                      keys.slice(0, 10).forEach(key => localStorage.removeItem(key))
-                      localStorage.setItem(thumbnailCacheKey, thumbnail)
-                    }
-                  }
-                  
-                  videoLoaded = true
-                  resolve(thumbnail)
-                } catch (error) {
-                  reject(error)
-                }
-              }
-              
-              video.onerror = (error) => {
-                clearTimeout(timeoutId)
-                console.error('视频加载失败:', videoUrl, error)
-                reject(error)
-              }
-              
-              video.src = videoUrl
-            })
-            
-            break // 如果成功加载，跳出循环
-          } catch (error) {
-            console.warn(`路径 ${path} 加载失败:`, error)
-            continue // 尝试下一个路径
-          }
-        }
-        
-        if (!videoLoaded) {
-          console.error('所有视频路径都加载失败')
-        }
-      } catch (error) {
-        console.error('生成缩略图时发生错误:', error)
-      } finally {
-        setThumbnailLoading(false)
-      }
-    }
-    
-    generateThumbnail()
-  }, [project.id, project.video_path, project.thumbnail, thumbnailCacheKey])
+  // 优先使用后端提供的缩略图，不在首页隐藏 <video> 解码整片原视频。
 
   // 片源进度在接口的 settings 上（后端字段名 processing_config）。
   // 读错字段时进度恒为 0，下面会把所有 pending 画成 5%。
@@ -418,7 +275,6 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
           {(!failed || !weakLocalTimeline) && (
             <button type="button" className="ac-project-open" aria-label={project.name} onClick={openProject}>
               {!videoThumbnail && <Icon.Play size={30} />}
-              {thumbnailLoading && <span className="ac-project-thumbnail-loading">{t("生成封面中…")}</span>}
             </button>
           )}
           <div className="ac-project-tags">
@@ -517,4 +373,4 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
   )
 }
 
-export default ProjectCard
+export default React.memo(ProjectCard)

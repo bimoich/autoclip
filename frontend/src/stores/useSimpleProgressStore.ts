@@ -44,10 +44,21 @@ export const useSimpleProgressStore = create<SimpleProgressState>((set, get) => 
   let inFlight = false
   const activeRefs = new Map<string, number>()
 
+  let visibilityListenerBound = false
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && !document.hidden && activeRefs.size > 0) {
+      void fetchSnapshots()
+    }
+  }
+
   const stopTimer = () => {
     if (timer !== null) {
       clearInterval(timer)
       timer = null
+    }
+    if (visibilityListenerBound && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      visibilityListenerBound = false
     }
     currentIntervalMs = null
     set({
@@ -57,6 +68,7 @@ export const useSimpleProgressStore = create<SimpleProgressState>((set, get) => 
   }
 
   const fetchSnapshots = async () => {
+    if (typeof document !== 'undefined' && document.hidden) return
     const projectIds = Array.from(activeRefs.keys())
     if (projectIds.length === 0) {
       stopTimer()
@@ -103,6 +115,10 @@ export const useSimpleProgressStore = create<SimpleProgressState>((set, get) => 
     timer = window.setInterval(() => {
       void fetchSnapshots()
     }, intervalMs)
+    if (!visibilityListenerBound && typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange)
+      visibilityListenerBound = true
+    }
     set({
       isPolling: true,
       pollingInterval: intervalMs,
