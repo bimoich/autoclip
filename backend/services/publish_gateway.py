@@ -19,6 +19,7 @@ from typing import Any, Literal, Protocol, runtime_checkable
 from backend.services import bilibili_publisher as bili
 from backend.services import bluesky_publisher as bsky
 from backend.services import upload_post_publisher as up
+from backend.services import youtube_publisher as yt
 from backend.services import zernio_publisher as zernio
 from backend.services.platform_strategy import PLATFORM_STRATEGIES
 
@@ -190,9 +191,74 @@ class UploadPostGateway:
         return up.get_publish_job(job_id)
 
 
+class YouTubeDirectGateway:
+    id = "youtube_direct"
+    label = "YouTube Direct"
+    kind: Literal["direct", "overseas_gateway"] = "direct"
+    supported_platforms = ("youtube",)
+
+    def status(self, *, fetch_remote: bool = True) -> GatewayStatus:
+        cfg = yt.load_config()
+        if not cfg.configured:
+            return GatewayStatus(id=self.id, configured=False, source=cfg.source)
+        if not fetch_remote:
+            return GatewayStatus(
+                id=self.id,
+                configured=True,
+                source=cfg.source,
+                connected_platforms=("youtube",),
+                account_label=cfg.channel_title or cfg.channel_id,
+            )
+        try:
+            tok = yt.refresh_access_token(cfg)
+            info = yt.get_channel_info(tok["access_token"])
+            label = info.get("channel_title") or cfg.channel_title or cfg.channel_id
+            return GatewayStatus(
+                id=self.id,
+                configured=True,
+                source=cfg.source,
+                connected_platforms=("youtube",),
+                account_label=label,
+            )
+        except yt.YouTubePublishError as exc:
+            if exc.status_code == 401:
+                return GatewayStatus(
+                    id=self.id,
+                    configured=True,
+                    source=cfg.source,
+                    connected_platforms=(),
+                    reconnect_platforms=("youtube",),
+                    account_label=cfg.channel_title or cfg.channel_id,
+                    error=str(exc)[:300],
+                )
+            logger.warning("校验 YouTube Direct 失败: %s", exc)
+            return GatewayStatus(
+                id=self.id,
+                configured=True,
+                source=cfg.source,
+                connected_platforms=("youtube",),
+                account_label=cfg.channel_title or cfg.channel_id,
+                error=str(exc)[:300],
+            )
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("校验 YouTube Direct 失败: %s", exc)
+            return GatewayStatus(
+                id=self.id,
+                configured=True,
+                source=cfg.source,
+                connected_platforms=("youtube",),
+                account_label=cfg.channel_title or cfg.channel_id,
+                error=str(exc)[:300],
+            )
+
+    def get_job(self, job_id: str) -> dict[str, Any] | None:
+        return yt.get_publish_job(job_id)
+
+
 GATEWAYS: dict[str, PublishGateway] = {
     "bilibili": BilibiliGateway(),
     "bluesky": BlueskyGateway(),
+    "youtube_direct": YouTubeDirectGateway(),
     "zernio": ZernioGateway(),
     "upload_post": UploadPostGateway(),
 }
@@ -204,8 +270,26 @@ def get_connectors_overview(*, fetch_remote: bool = True) -> dict[str, Any]:
     """聚合所有直连与海外网关状态，返回以「平台」为中心的统一连接器视图。"""
     bili_cfg = bili.load_config()
     bsky_cfg = bsky.load_config()
+    yt_cfg = yt.load_config()
     zernio_cfg = zernio.load_config()
     up_cfg = up.load_config()
+
+    yt_connected = yt_cfg.configured
+    yt_needs_reconnect = False
+    yt_channel_title = yt_cfg.channel_title or yt_cfg.channel_id
+    yt_error: str | None = None
+    if yt_cfg.configured and fetch_remote:
+        try:
+            tok = yt.refresh_access_token(yt_cfg)
+            info = yt.get_channel_info(tok["access_token"])
+            yt_channel_title = info.get("channel_title") or yt_channel_title
+        except yt.YouTubePublishError as exc:
+            yt_error = str(exc)[:300]
+            if exc.status_code == 401:
+                yt_connected = False
+                yt_needs_reconnect = True
+        except Exception as exc:  # noqa: BLE001
+            yt_error = str(exc)[:300]
 
     zernio_accounts: list[dict[str, Any]] = []
     zernio_connected: list[str] = []
@@ -280,9 +364,13 @@ def get_connectors_overview(*, fetch_remote: bool = True) -> dict[str, Any]:
 
     # 2. Overseas unified gateway platforms (YouTube, TikTok, Instagram, X, LinkedIn, Threads)
     for plat in OVERSEAS_GATEWAY_PLATFORMS:
+        in_yt_direct = (plat == "youtube") and yt_connected
         in_zernio = plat in zernio_connected
         in_up = plat in up_connected
-        if in_zernio:
+        if in_yt_direct:
+            gw = "youtube_direct"
+            label = yt_channel_title or "YouTube Direct"
+        elif in_zernio:
             gw = "zernio"
             acc = zernio_acc_by_platform.get(plat) or {}
             label = acc.get("display_name") or acc.get("username") or "Zernio"
@@ -292,7 +380,11 @@ def get_connectors_overview(*, fetch_remote: bool = True) -> dict[str, Any]:
         else:
             gw = None
             label = ""
-        needs_reauth = (not gw) and ((plat in zernio_reconnect) or (plat in up_reconnect))
+        needs_reauth = (not gw) and (
+            (plat == "youtube" and yt_needs_reconnect)
+            or (plat in zernio_reconnect)
+            or (plat in up_reconnect)
+        )
         platforms.append({
             "platform": plat,
             "strategy_ids": list(PLATFORM_TO_STRATEGIES[plat]),
@@ -335,6 +427,11 @@ def get_connectors_overview(*, fetch_remote: bool = True) -> dict[str, Any]:
                 "lines": list(bili.UPOS_LINES),
             },
             "bluesky": bsky_cfg.public(),
+            "youtube_direct": {
+                **yt_cfg.public(),
+                "needs_reconnect": yt_needs_reconnect,
+                "error": yt_error,
+            },
             "zernio": {
                 **zernio_cfg.public(),
                 "accounts": zernio_accounts,

@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Utiliser",
   "settings.providers.set_as_default_provider": "Définir comme fournisseur par défaut après réussite du test",
   "obs.connection_details": "Paramètres de connexion (port et mot de passe)",
-  "obs.auto_uses_connected_provider": "Utilise le fournisseur connecté dans Fournisseurs et modèles pour monter automatiquement après le live."
+  "obs.auto_uses_connected_provider": "Utilise le fournisseur connecté dans Fournisseurs et modèles pour monter automatiquement après le live.",
+  "publish.connectors.yt_client_missing": "Saisissez d’abord votre Client ID et Client Secret Google OAuth.",
+  "publish.connectors.yt_connected": "Chaîne YouTube {{name}} connectée",
+  "publish.connectors.yt_auth_failed": "L’autorisation YouTube a échoué ou expiré. Veuillez réessayer.",
+  "publish.connectors.yt_quota_usage": "Téléversements YouTube du jour : {{count}} / {{limit}} (réinitialisation à 00:00 Pacifique)",
+  "publish.connectors.yt_channels_label": "Chaînes YouTube connectées",
+  "publish.connectors.yt_use_channel": "Activer",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Stocké localement (0600) dans votre dossier de données. Publiez votre application Google OAuth en Production pour éviter l’expiration au bout de 7 jours.",
+  "publish.connectors.yt_waiting_browser": "En attente de la connexion Google dans votre navigateur…",
+  "publish.connectors.yt_add_channel_btn": "Connecter une autre chaîne YouTube",
+  "publish.connectors.yt_connect_btn": "Connecter une chaîne YouTube",
+  "publish.connectors.yt_or_overseas": "Ou se connecter via une passerelle externe (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "Chaîne YouTube"
 }

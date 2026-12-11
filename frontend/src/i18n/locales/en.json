@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Use",
   "settings.providers.set_as_default_provider": "Set as current default provider after test passes",
   "obs.connection_details": "Connection settings (port & password)",
-  "obs.auto_uses_connected_provider": "Uses the currently connected provider from Providers & Models to clip automatically after streaming."
+  "obs.auto_uses_connected_provider": "Uses the currently connected provider from Providers & Models to clip automatically after streaming.",
+  "publish.connectors.yt_client_missing": "Enter your Google OAuth Client ID and Client Secret first.",
+  "publish.connectors.yt_connected": "Connected YouTube channel {{name}}",
+  "publish.connectors.yt_auth_failed": "YouTube authorization failed or expired. Please try again.",
+  "publish.connectors.yt_quota_usage": "Daily YouTube uploads: {{count}} / {{limit}} (resets 00:00 Pacific)",
+  "publish.connectors.yt_channels_label": "Connected YouTube channels",
+  "publish.connectors.yt_use_channel": "Set active",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Stored locally (0600) in your data directory. Publish your Google OAuth app to Production so refresh tokens do not expire after 7 days.",
+  "publish.connectors.yt_waiting_browser": "Waiting for Google sign-in in your browser…",
+  "publish.connectors.yt_add_channel_btn": "Connect another YouTube channel",
+  "publish.connectors.yt_connect_btn": "Connect YouTube channel",
+  "publish.connectors.yt_or_overseas": "Or connect via overseas gateway (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "YouTube channel"
 }

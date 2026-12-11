@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react'
 import { t } from '../../i18n'
 import { bilibiliApi, DEFAULT_BILIBILI_PARTITIONS, type BilibiliPartition } from '../../publish/bilibiliApi'
-import { connectorsApi, onConnectorsChanged, type ConnectorsOverview } from '../../publish/connectorsApi'
+import { connectorsApi, onConnectorsChanged, type ConnectorsOverview, type YouTubeDirectChannel } from '../../publish/connectorsApi'
 import { nextSelectedPlatforms, resolveOverviewChannels } from '../../publish/connectorMeta'
 import type { AuthDialogTarget } from '../../publish/PlatformConnectors'
 import { defaultPlatforms, platformLabel, publishDestinations, readApiDetail } from '../../publish/uploadPost'
@@ -32,6 +32,9 @@ export function usePublishConnectors({
   const [configured, setConfigured] = useState(false)
   const [biliConfigured, setBiliConfigured] = useState(false)
   const [bskyConfigured, setBskyConfigured] = useState(false)
+  const [ytDirectConfigured, setYtDirectConfigured] = useState(false)
+  const [ytDirectChannels, setYtDirectChannels] = useState<YouTubeDirectChannel[]>([])
+  const [ytChannelId, setYtChannelId] = useState('')
   const [zernioConfigured, setZernioConfigured] = useState(false)
   const [zernioPlatforms, setZernioPlatforms] = useState<string[]>([])
   const [zernioReconnect, setZernioReconnect] = useState<string[]>([])
@@ -53,6 +56,13 @@ export function usePublishConnectors({
     setConfigured(resolved.upConfigured)
     setBiliConfigured(resolved.biliConfigured)
     setBskyConfigured(resolved.bskyConfigured)
+    setYtDirectConfigured(resolved.ytDirectConfigured)
+    setYtDirectChannels(resolved.ytDirectChannels)
+    setYtChannelId((prev) =>
+      prev && resolved.ytDirectChannels.some((c) => c.channel_id === prev)
+        ? prev
+        : resolved.ytDirectActiveChannelId,
+    )
     setZernioConfigured(resolved.zernioConfigured)
     setZernioPlatforms(resolved.zernioPlatforms)
     setZernioReconnect(resolved.zernioReconnect)
@@ -133,14 +143,18 @@ export function usePublishConnectors({
 
   const profile = profiles.find((p) => p.username === user)
   const upConnected = profile?.connected_platforms || []
-  const connectedOverseas = Array.from(new Set([...zernioPlatforms, ...upConnected]))
+  const connectedOverseas = Array.from(new Set([
+    ...zernioPlatforms,
+    ...upConnected,
+    ...(ytDirectConfigured ? ['youtube'] : []),
+  ]))
   const destinations = Array.from(new Set([
     ...publishDestinations(connectedOverseas, biliConfigured),
     ...(bskyConfigured ? ['bluesky'] : []),
   ]))
   const destinationSet = new Set(destinations)
   const allCatalogPlatforms = Array.from(new Set<string>([...destinations, ...PUBLISHABLE_CATALOG]))
-  const ready = configured || biliConfigured || zernioConfigured || bskyConfigured
+  const ready = configured || biliConfigured || zernioConfigured || bskyConfigured || ytDirectConfigured
   const reconnect = Array.from(new Set([...zernioReconnect, ...(profile?.reconnect_platforms || [])]))
     .filter((p) => !destinationSet.has(p))
     .map(platformLabel)
@@ -180,6 +194,10 @@ export function usePublishConnectors({
     configured,
     biliConfigured,
     bskyConfigured,
+    ytDirectConfigured,
+    ytDirectChannels,
+    ytChannelId,
+    setYtChannelId,
     zernioPlatforms,
     biliPartitions,
     biliTid,

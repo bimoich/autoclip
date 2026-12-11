@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Вибрати",
   "settings.providers.set_as_default_provider": "Зробити основним провайдером після успішного тесту",
   "obs.connection_details": "Параметри підключення (порт і пароль)",
-  "obs.auto_uses_connected_provider": "Використовує підключеного провайдера з «Провайдери та моделі» для автоматичної нарізки після ефіру."
+  "obs.auto_uses_connected_provider": "Використовує підключеного провайдера з «Провайдери та моделі» для автоматичної нарізки після ефіру.",
+  "publish.connectors.yt_client_missing": "Спочатку введіть Google OAuth Client ID та Client Secret.",
+  "publish.connectors.yt_connected": "Канал YouTube {{name}} підключено",
+  "publish.connectors.yt_auth_failed": "Авторизація YouTube не вдалася або минула. Спробуйте ще раз.",
+  "publish.connectors.yt_quota_usage": "Завантаження YouTube за сьогодні: {{count}} / {{limit}} (скидання о 00:00 за тихоокеанським часом)",
+  "publish.connectors.yt_channels_label": "Підключені канали YouTube",
+  "publish.connectors.yt_use_channel": "Зробити активним",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Зберігається локально (0600) у каталозі даних. Опублікуйте додаток Google OAuth у Production, щоб токени не закінчувалися через 7 днів.",
+  "publish.connectors.yt_waiting_browser": "Очікування входу в Google у браузері…",
+  "publish.connectors.yt_add_channel_btn": "Підключити інший канал YouTube",
+  "publish.connectors.yt_connect_btn": "Підключити канал YouTube",
+  "publish.connectors.yt_or_overseas": "Або підключити через зовнішній шлюз (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "Канал YouTube"
 }

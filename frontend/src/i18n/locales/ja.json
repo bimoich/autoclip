@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "切替",
   "settings.providers.set_as_default_provider": "テスト成功後に現在のデフォルトプロバイダーに設定",
   "obs.connection_details": "接続設定（ポートとパスワード）",
-  "obs.auto_uses_connected_provider": "「プロバイダーとモデル」で現在接続中のプロバイダーを使用し、配信終了後に自動でクリップ作成します。"
+  "obs.auto_uses_connected_provider": "「プロバイダーとモデル」で現在接続中のプロバイダーを使用し、配信終了後に自動でクリップ作成します。",
+  "publish.connectors.yt_client_missing": "先に Google OAuth Client ID と Client Secret を入力してください。",
+  "publish.connectors.yt_connected": "YouTube チャンネル {{name}} を接続しました",
+  "publish.connectors.yt_auth_failed": "YouTube 認証に失敗したか期限切れです。もう一度お試しください。",
+  "publish.connectors.yt_quota_usage": "本日の YouTube アップロード数: {{count}} / {{limit}}（太平洋時間 00:00 リセット）",
+  "publish.connectors.yt_channels_label": "接続済みの YouTube チャンネル",
+  "publish.connectors.yt_use_channel": "使用する",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "データディレクトリにローカル保存（権限 0600）されます。リフレッシュトークンの 7 日失効を防ぐため、Google OAuth アプリを本番（Production）に公開してください。",
+  "publish.connectors.yt_waiting_browser": "ブラウザでの Google ログインを待機しています…",
+  "publish.connectors.yt_add_channel_btn": "別の YouTube チャンネルを接続",
+  "publish.connectors.yt_connect_btn": "YouTube チャンネルを接続",
+  "publish.connectors.yt_or_overseas": "または海外ゲートウェイ経由で接続（Zernio / Upload-Post）",
+  "publish.connectors.yt_channel_select_label": "YouTube チャンネル"
 }

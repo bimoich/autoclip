@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Dùng",
   "settings.providers.set_as_default_provider": "Đặt làm nhà cung cấp mặc định sau khi kiểm tra đạt",
   "obs.connection_details": "Thiết lập kết nối (cổng & mật khẩu)",
-  "obs.auto_uses_connected_provider": "Dùng nhà cung cấp đang kết nối trong Nhà cung cấp & Mô hình để tự động cắt clip sau khi phát sóng."
+  "obs.auto_uses_connected_provider": "Dùng nhà cung cấp đang kết nối trong Nhà cung cấp & Mô hình để tự động cắt clip sau khi phát sóng.",
+  "publish.connectors.yt_client_missing": "Vui lòng nhập Google OAuth Client ID và Client Secret trước.",
+  "publish.connectors.yt_connected": "Đã kết nối kênh YouTube {{name}}",
+  "publish.connectors.yt_auth_failed": "Ủy quyền YouTube thất bại hoặc đã hết hạn. Vui lòng thử lại.",
+  "publish.connectors.yt_quota_usage": "Lượt tải lên YouTube hôm nay: {{count}} / {{limit}} (đặt lại lúc 00:00 giờ Thái Bình Dương)",
+  "publish.connectors.yt_channels_label": "Các kênh YouTube đã kết nối",
+  "publish.connectors.yt_use_channel": "Đặt làm kênh chính",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Lưu cục bộ (0600) trong thư mục dữ liệu. Hãy xuất bản ứng dụng Google OAuth sang Production để refresh token không hết hạn sau 7 ngày.",
+  "publish.connectors.yt_waiting_browser": "Đang chờ đăng nhập Google trên trình duyệt…",
+  "publish.connectors.yt_add_channel_btn": "Kết nối kênh YouTube khác",
+  "publish.connectors.yt_connect_btn": "Kết nối kênh YouTube",
+  "publish.connectors.yt_or_overseas": "Hoặc kết nối qua cổng quốc tế (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "Kênh YouTube"
 }

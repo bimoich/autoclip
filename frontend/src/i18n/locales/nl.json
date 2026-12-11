@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Gebruiken",
   "settings.providers.set_as_default_provider": "Als standaardprovider instellen na geslaagde test",
   "obs.connection_details": "Verbindingsinstellingen (poort & wachtwoord)",
-  "obs.auto_uses_connected_provider": "Gebruikt de verbonden provider uit Providers & modellen om automatisch te knippen na de stream."
+  "obs.auto_uses_connected_provider": "Gebruikt de verbonden provider uit Providers & modellen om automatisch te knippen na de stream.",
+  "publish.connectors.yt_client_missing": "Voer eerst uw Google OAuth Client ID en Client Secret in.",
+  "publish.connectors.yt_connected": "YouTube-kanaal {{name}} verbonden",
+  "publish.connectors.yt_auth_failed": "YouTube-autorisatie mislukt of verlopen. Probeer het opnieuw.",
+  "publish.connectors.yt_quota_usage": "Dagelijkse YouTube-uploads: {{count}} / {{limit}} (reset om 00:00 Pacific)",
+  "publish.connectors.yt_channels_label": "Verbonden YouTube-kanalen",
+  "publish.connectors.yt_use_channel": "Actief maken",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Lokaal opgeslagen (0600) in uw gegevensmap. Zet uw Google OAuth-app op Production zodat tokens niet na 7 dagen verlopen.",
+  "publish.connectors.yt_waiting_browser": "Wachten op Google-aanmelding in uw browser…",
+  "publish.connectors.yt_add_channel_btn": "Nog een YouTube-kanaal verbinden",
+  "publish.connectors.yt_connect_btn": "YouTube-kanaal verbinden",
+  "publish.connectors.yt_or_overseas": "Of verbinden via externe gateway (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "YouTube-kanaal"
 }

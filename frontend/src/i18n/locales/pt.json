@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Usar",
   "settings.providers.set_as_default_provider": "Definir como provedor padrão após aprovação no teste",
   "obs.connection_details": "Configurações de conexão (porta e senha)",
-  "obs.auto_uses_connected_provider": "Usa o provedor conectado em Provedores e modelos para gerar clipes automaticamente após a live."
+  "obs.auto_uses_connected_provider": "Usa o provedor conectado em Provedores e modelos para gerar clipes automaticamente após a live.",
+  "publish.connectors.yt_client_missing": "Insira primeiro o Client ID e o Client Secret do Google OAuth.",
+  "publish.connectors.yt_connected": "Canal do YouTube {{name}} conectado",
+  "publish.connectors.yt_auth_failed": "A autorização do YouTube falhou ou expirou. Tente novamente.",
+  "publish.connectors.yt_quota_usage": "Envios diários ao YouTube: {{count}} / {{limit}} (reinicia às 00:00 Pacífico)",
+  "publish.connectors.yt_channels_label": "Canais do YouTube conectados",
+  "publish.connectors.yt_use_channel": "Definir ativo",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Salvo localmente (0600) no diretório de dados. Publique seu app Google OAuth em Produção para que os tokens não expirem em 7 dias.",
+  "publish.connectors.yt_waiting_browser": "Aguardando login do Google no navegador…",
+  "publish.connectors.yt_add_channel_btn": "Conectar outro canal do YouTube",
+  "publish.connectors.yt_connect_btn": "Conectar canal do YouTube",
+  "publish.connectors.yt_or_overseas": "Ou conectar via gateway externo (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "Canal do YouTube"
 }

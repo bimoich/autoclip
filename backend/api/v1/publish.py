@@ -26,6 +26,7 @@ from backend.services import bluesky_publisher as bsky
 from backend.services import cover as cover_svc
 from backend.services import publish_gateway as gateway
 from backend.services import upload_post_publisher as up
+from backend.services import youtube_publisher as yt
 from backend.services import zernio_publisher as zernio
 from backend.services.cover_brief import Options
 
@@ -78,6 +79,30 @@ class BlueskyPublishBody(BasePublishBody):
     visibility: str = Field("public", description="Bluesky 仅支持 public 公开帖子")
 
 
+class YouTubeConfigBody(BaseModel):
+    client_id: str | None = Field(None, description="Google OAuth 2.0 Client ID")
+    client_secret: str | None = Field(None, description="Google OAuth 2.0 Client Secret")
+    active_channel_id: str | None = Field(None, description="Aktifkan channel YouTube tertentu")
+
+
+class YouTubeAuthStartBody(BaseModel):
+    client_id: str | None = None
+    client_secret: str | None = None
+
+
+class YouTubeAuthCallbackBody(BaseModel):
+    session_id: str
+    code: str
+    state: str | None = None
+
+
+class YouTubePublishBody(BasePublishBody):
+    platforms: list[str] = Field(default_factory=lambda: ["youtube"])
+    preset: str | None = None
+    visibility: str | None = Field(None, description="public / private / unlisted (default public)")
+    extra: dict[str, Any] = Field(default_factory=dict, description="youtube_channel_id, privacyStatus, category_id, tags, playlist_id, made_for_kids")
+
+
 class PublishBody(BasePublishBody):
     platforms: list[str] = Field(..., description="tiktok / instagram / youtube / facebook / linkedin / x / threads / pinterest / bluesky …")
     user: str | None = Field(None, description="Upload-Post profile；不填用配置里的默认值")
@@ -112,6 +137,7 @@ _PUBLISHER_STATUS_ALLOWLIST: tuple[tuple[type[Exception], tuple[int, ...]], ...]
     (bili.BilibiliError, (400, 401, 403, 404, 429)),
     (zernio.ZernioError, (400, 401, 402, 403, 404, 409, 422, 429)),
     (bsky.BlueskyError, (400, 401, 403, 404, 429)),
+    (yt.YouTubePublishError, (400, 401, 403, 404, 429)),
     (up.UploadPostError, (401, 402, 403, 404, 409, 422, 429)),
 )
 
@@ -511,6 +537,104 @@ async def start_bluesky_publish(project_id: str, clip_id: str, body: BlueskyPubl
 @router.get("/bluesky/jobs/{job_id}")
 async def get_bluesky_job(job_id: str):
     return _require_job(bsky.get_publish_job(job_id))
+
+
+@router.get("/youtube-direct/config")
+async def get_youtube_direct_config():
+    return yt.load_config().public()
+
+
+@router.put("/youtube-direct/config")
+async def put_youtube_direct_config(body: YouTubeConfigBody):
+    if body.client_id is None and body.client_secret is None and body.active_channel_id is None:
+        raise HTTPException(status_code=400, detail="Minimal satu field konfigurasi harus diisi")
+    try:
+        cfg = yt.save_config(
+            client_id=body.client_id,
+            client_secret=body.client_secret,
+            active_channel_id=body.active_channel_id,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise _publisher_error(exc) from exc
+    payload = {"ok": True, **cfg.public()}
+    if cfg.source == "env":
+        payload["note"] = "Disimpan ke file, tetapi proses saat ini menggunakan variabel lingkungan YOUTUBE_OAUTH_*"
+    return payload
+
+
+@router.delete("/youtube-direct/config")
+async def delete_youtube_direct_config(channel_id: str | None = None):
+    if channel_id:
+        cfg = yt.remove_channel(channel_id)
+        return {"ok": True, **cfg.public()}
+    yt.clear_config()
+    return {"ok": True, **yt.load_config().public()}
+
+
+@router.post("/youtube-direct/auth/start")
+async def start_youtube_direct_auth(body: YouTubeAuthStartBody | None = None):
+    try:
+        return await asyncio.to_thread(
+            yt.start_auth_flow,
+            client_id=body.client_id if body else None,
+            client_secret=body.client_secret if body else None,
+        )
+    except Exception as exc:  # noqa: BLE001
+        raise _publisher_error(exc) from exc
+
+
+@router.get("/youtube-direct/auth/{session_id}")
+async def poll_youtube_direct_auth(session_id: str):
+    if not session_id or len(session_id) > 64 or not session_id.isalnum():
+        raise HTTPException(status_code=400, detail="Sesi OAuth YouTube tidak valid")
+    try:
+        return yt.poll_auth_flow(session_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _publisher_error(exc) from exc
+
+
+@router.post("/youtube-direct/auth/callback")
+async def complete_youtube_direct_auth(body: YouTubeAuthCallbackBody):
+    try:
+        return await asyncio.to_thread(yt.complete_auth_callback, body.session_id, body.code, body.state)
+    except Exception as exc:  # noqa: BLE001
+        raise _publisher_error(exc) from exc
+
+
+@router.post("/youtube-direct/{project_id}/clips/{clip_id}")
+async def start_youtube_direct_publish(project_id: str, clip_id: str, body: YouTubePublishBody):
+    _require_clip_meta(project_id, clip_id)
+    _validate_preset(body.preset)
+    if not yt.load_config().configured:
+        raise HTTPException(status_code=400, detail="YouTube Direct belum dikonfigurasi")
+    return yt.start_publish(yt.YouTubePublishRequest(
+        project_id=project_id,
+        clip_id=clip_id,
+        platforms=body.platforms or ["youtube"],
+        preset=body.preset,
+        output_variant_id=body.output_variant_id,
+        title=body.title,
+        description=body.description,
+        subtitles=body.subtitles,
+        title_card=body.title_card,
+        scheduled_date=body.scheduled_date,
+        timezone=body.timezone,
+        visibility=body.visibility,
+        extra=body.extra,
+    ))
+
+
+@router.get("/youtube-direct/jobs/{job_id}")
+async def get_youtube_direct_job(job_id: str):
+    return _require_job(yt.get_publish_job(job_id))
+
+
+@router.delete("/youtube-direct/{project_id}/records/{request_id}")
+async def cancel_youtube_direct_record(project_id: str, request_id: str):
+    try:
+        return await asyncio.to_thread(yt.cancel_scheduled, project_id, request_id)
+    except Exception as exc:  # noqa: BLE001
+        raise _publisher_error(exc) from exc
 
 
 def _cover_error(exc: Exception) -> HTTPException:

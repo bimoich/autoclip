@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Kullan",
   "settings.providers.set_as_default_provider": "Test geçtikten sonra varsayılan sağlayıcı olarak ayarla",
   "obs.connection_details": "Bağlantı ayarları (port ve parola)",
-  "obs.auto_uses_connected_provider": "Yayın sonrası otomatik klip için Sağlayıcılar ve Modeller bölümündeki bağlı sağlayıcıyı kullanır."
+  "obs.auto_uses_connected_provider": "Yayın sonrası otomatik klip için Sağlayıcılar ve Modeller bölümündeki bağlı sağlayıcıyı kullanır.",
+  "publish.connectors.yt_client_missing": "Önce Google OAuth Client ID ve Client Secret girin.",
+  "publish.connectors.yt_connected": "YouTube kanalı {{name}} bağlandı",
+  "publish.connectors.yt_auth_failed": "YouTube yetkilendirmesi başarısız oldu veya süresi doldu. Lütfen tekrar deneyin.",
+  "publish.connectors.yt_quota_usage": "Günlük YouTube yüklemeleri: {{count}} / {{limit}} (00:00 Pasifik saatinde sıfırlanır)",
+  "publish.connectors.yt_channels_label": "Bağlı YouTube kanalları",
+  "publish.connectors.yt_use_channel": "Aktif yap",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Veri dizininizde yerel olarak (0600) saklanır. Yenileme belirteçlerinin 7 gün sonra sona ermemesi için Google OAuth uygulamanızı Production durumuna yayınlayın.",
+  "publish.connectors.yt_waiting_browser": "Tarayıcınızda Google oturumu açılması bekleniyor…",
+  "publish.connectors.yt_add_channel_btn": "Başka bir YouTube kanalı bağla",
+  "publish.connectors.yt_connect_btn": "YouTube kanalını bağla",
+  "publish.connectors.yt_or_overseas": "Veya yurt dışı ağ geçidi ile bağlanın (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "YouTube kanalı"
 }

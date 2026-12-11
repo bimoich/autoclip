@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "استخدام",
   "settings.providers.set_as_default_provider": "تعيين كمزوّد افتراضي بعد نجاح الاختبار",
   "obs.connection_details": "إعدادات الاتصال (المنفذ وكلمة المرور)",
-  "obs.auto_uses_connected_provider": "يستخدم المزوّد المتصل حالياً من «المزوّدون والنماذج» للقص التلقائي بعد انتهاء البث."
+  "obs.auto_uses_connected_provider": "يستخدم المزوّد المتصل حالياً من «المزوّدون والنماذج» للقص التلقائي بعد انتهاء البث.",
+  "publish.connectors.yt_client_missing": "أدخل معرّف العميل (Client ID) والسر (Client Secret) لـ Google OAuth أولاً.",
+  "publish.connectors.yt_connected": "تم ربط قناة YouTube {{name}}",
+  "publish.connectors.yt_auth_failed": "فشل تفويض YouTube أو انتهت صلاحيته. يُرجى المحاولة مرة أخرى.",
+  "publish.connectors.yt_quota_usage": "عمليات رفع YouTube اليومية: {{count}} / {{limit}} (تُعاد عند 00:00 بتوقيت المحيط الهادئ)",
+  "publish.connectors.yt_channels_label": "قنوات YouTube المرتبطة",
+  "publish.connectors.yt_use_channel": "تعيين كنشطة",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "محفوظ محلياً (0600) في مجلد البيانات. انشر تطبيق Google OAuth إلى Production حتى لا تنتهي صلاحية الرموز بعد 7 أيام.",
+  "publish.connectors.yt_waiting_browser": "بانتظار تسجيل الدخول إلى Google في المتصفح…",
+  "publish.connectors.yt_add_channel_btn": "ربط قناة YouTube أخرى",
+  "publish.connectors.yt_connect_btn": "ربط قناة YouTube",
+  "publish.connectors.yt_or_overseas": "أو الربط عبر بوابة خارجية (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "قناة YouTube"
 }

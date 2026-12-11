@@ -664,7 +664,35 @@ def cmd_publish(args: argparse.Namespace) -> int:
     bili_visibility = getattr(args, "visibility", "private") or "private"
 
     results = []
-    for cid in clip_ids:
+    provider = getattr(args, "provider", "auto") or "auto"
+    if provider == "youtube-direct":
+        from backend.services import youtube_publisher as yt
+
+        for cid in clip_ids:
+            yreq = yt.YouTubePublishRequest(
+                project_id=args.project_id,
+                clip_id=cid,
+                platforms=["youtube"],
+                preset=args.preset,
+                title=args.title,
+                description=args.description,
+                subtitles=not args.no_subtitles,
+                title_card=not args.no_title,
+                scheduled_date=args.schedule,
+                timezone=args.timezone,
+                visibility=extra.get("privacyStatus") or getattr(args, "visibility", None),
+                extra=extra,
+            )
+            try:
+                rec = yt.upload_video(yreq)
+                results.append(rec)
+                if not args.json:
+                    print(f"{_c('32', rec['status'])} {cid}  youtube_direct  {rec['video_id']}  {rec['url']}", file=sys.stderr)
+            except Exception as e:  # noqa: BLE001
+                results.append({"ok": False, "clip_id": cid, "platforms": ["youtube"], "error": str(e)[:400]})
+                _err(f"{cid}: {e}")
+    else:
+      for cid in clip_ids:
         if overseas_platforms:
             req = up.PublishRequest(
                 project_id=args.project_id, clip_id=cid, platforms=overseas_platforms, user=args.user, preset=args.preset,
@@ -886,6 +914,8 @@ def build_parser() -> argparse.ArgumentParser:
     pu.add_argument("project_id", nargs="?")
     pu.add_argument("--clip", action="append", help="切片 id，可重复；不填则全部（需 --yes）")
     pu.add_argument("--platform", action="append", help="平台，可重复或逗号分隔：bilibili, tiktok, instagram, youtube, facebook, linkedin, x, threads, pinterest, bluesky …")
+    pu.add_argument("--provider", choices=["auto", "youtube-direct", "upload-post"], default="auto",
+                    help="发布通道（默认 auto；传 youtube-direct 时直连 YouTube Data API v3）")
     pu.add_argument("--user", help="Upload-Post profile（默认用已保存的）")
     pu.add_argument("--preset", choices=["douyin", "xiaohongshu", "shorts", "bilibili", "original"],
                     help="发布导出预设；不填按平台自动选（竖屏平台 shorts，否则 original）")

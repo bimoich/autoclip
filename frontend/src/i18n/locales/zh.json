@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "切换使用",
   "settings.providers.set_as_default_provider": "测试通过后设为当前默认服务商",
   "obs.connection_details": "连接参数（端口与密码）",
-  "obs.auto_uses_connected_provider": "沿用「服务商与模型」中当前已连接的服务商，下播后自动剪辑成片。"
+  "obs.auto_uses_connected_provider": "沿用「服务商与模型」中当前已连接的服务商，下播后自动剪辑成片。",
+  "publish.connectors.yt_client_missing": "请先填写 Google OAuth Client ID 和 Client Secret。",
+  "publish.connectors.yt_connected": "已连接 YouTube 频道 {{name}}",
+  "publish.connectors.yt_auth_failed": "YouTube 授权失败或已过期，请重试。",
+  "publish.connectors.yt_quota_usage": "今日 YouTube 直传配额：{{count}} / {{limit}}（太平洋时间 00:00 重置）",
+  "publish.connectors.yt_channels_label": "已连接的 YouTube 频道",
+  "publish.connectors.yt_use_channel": "设为当前",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "仅保存在本机数据目录（0600 权限）。请将 Google OAuth 应用发布到 Production，避免 Refresh Token 7 天过期。",
+  "publish.connectors.yt_waiting_browser": "正在等待浏览器完成 Google 授权…",
+  "publish.connectors.yt_add_channel_btn": "再连接一个 YouTube 频道",
+  "publish.connectors.yt_connect_btn": "连接 YouTube 频道",
+  "publish.connectors.yt_or_overseas": "或通过海外聚合通道连接（Zernio / Upload-Post）",
+  "publish.connectors.yt_channel_select_label": "YouTube 频道"
 }

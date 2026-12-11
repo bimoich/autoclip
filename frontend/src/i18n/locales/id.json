@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Gunakan",
   "settings.providers.set_as_default_provider": "Jadikan penyedia default setelah tes berhasil",
   "obs.connection_details": "Pengaturan koneksi (port & kata sandi)",
-  "obs.auto_uses_connected_provider": "Menggunakan penyedia yang terhubung di Penyedia & Model untuk membuat klip otomatis setelah siaran."
+  "obs.auto_uses_connected_provider": "Menggunakan penyedia yang terhubung di Penyedia & Model untuk membuat klip otomatis setelah siaran.",
+  "publish.connectors.yt_client_missing": "Isi Google OAuth Client ID dan Client Secret terlebih dahulu.",
+  "publish.connectors.yt_connected": "Channel YouTube {{name}} berhasil terhubung",
+  "publish.connectors.yt_auth_failed": "Otorisasi YouTube gagal atau kedaluwarsa. Silakan coba lagi.",
+  "publish.connectors.yt_quota_usage": "Kuota upload YouTube hari ini: {{count}} / {{limit}} (reset 00:00 Pacific)",
+  "publish.connectors.yt_channels_label": "Channel YouTube terhubung",
+  "publish.connectors.yt_use_channel": "Aktifkan",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Disimpan lokal (0600) di direktori data. Publish aplikasi Google OAuth ke Production agar refresh token tidak kedaluwarsa tiap 7 hari.",
+  "publish.connectors.yt_waiting_browser": "Menunggu login Google di browser Anda…",
+  "publish.connectors.yt_add_channel_btn": "Hubungkan channel YouTube lain",
+  "publish.connectors.yt_connect_btn": "Hubungkan channel YouTube",
+  "publish.connectors.yt_or_overseas": "Atau hubungkan lewat gateway luar negeri (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "Channel YouTube"
 }

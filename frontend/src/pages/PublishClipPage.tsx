@@ -88,6 +88,8 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
     targetConfirmed: coverState.targetConfirmed,
     selected: connectors.selected,
     bskyConfigured: connectors.bskyConfigured,
+    ytDirectConfigured: connectors.ytDirectConfigured,
+    ytChannelId: connectors.ytChannelId,
     zernioPlatforms: connectors.zernioPlatforms,
     user: connectors.user,
     visibility,
@@ -210,6 +212,22 @@ export function PublishClip({ projectId, clipId, search, preparedPost }: { proje
                 />
                 <span>{t('publish.connectors.tiktok_consent_label')}</span>
               </label>
+            )}
+            {connectors.selected.includes('youtube') && connectors.ytDirectConfigured && connectors.ytDirectChannels.length > 1 && (
+              <Row label={t('publish.connectors.yt_channel_select_label')}>
+                <select
+                  className="ac-input"
+                  style={{ width: 220 }}
+                  aria-label={t('publish.connectors.yt_channel_select_label')}
+                  value={connectors.ytChannelId}
+                  disabled={execution.busy}
+                  onChange={(e) => connectors.setYtChannelId(e.target.value)}
+                >
+                  {connectors.ytDirectChannels.map((ch) => (
+                    <option key={ch.channel_id} value={ch.channel_id}>{ch.channel_title || ch.channel_id}</option>
+                  ))}
+                </select>
+              </Row>
             )}
             {connectors.selected.includes('bilibili') && (
               <Row label={t('视频分区')} hint={t('publish.bili.partition_hint')}>

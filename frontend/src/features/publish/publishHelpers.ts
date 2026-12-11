@@ -1,12 +1,12 @@
 import { t } from '../../i18n'
 import type { BilibiliJobView } from '../../publish/bilibiliApi'
-import type { BlueskyPublishJobView, ZernioPublishJobView } from '../../publish/connectorsApi'
+import type { BlueskyPublishJobView, YouTubeDirectPublishJobView, ZernioPublishJobView } from '../../publish/connectorsApi'
 import type { AuthDialogTarget } from '../../publish/PlatformConnectors'
 import type { PlatformResult, PublishJobView } from '../../publish/uploadPostApi'
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-export type Track = { kind: 'upload-post' | 'bilibili' | 'zernio' | 'bluesky'; jobId: string; later: boolean }
+export type Track = { kind: 'upload-post' | 'bilibili' | 'zernio' | 'bluesky' | 'youtube-direct'; jobId: string; later: boolean }
 
 export type PublishPhase = 'idle' | 'running' | 'waiting' | 'done' | 'partial' | 'failed' | 'scheduled'
 
@@ -50,7 +50,7 @@ export function coverPlatform(platforms: string[]): 'bilibili' | 'douyin' {
 }
 
 export function settleJob(
-  job: PublishJobView | BilibiliJobView | ZernioPublishJobView | BlueskyPublishJobView,
+  job: PublishJobView | BilibiliJobView | ZernioPublishJobView | BlueskyPublishJobView | YouTubeDirectPublishJobView,
   later: boolean,
 ): {
   pending: boolean

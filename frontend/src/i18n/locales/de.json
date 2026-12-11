@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Verwenden",
   "settings.providers.set_as_default_provider": "Nach erfolgreichem Test als Standardanbieter festlegen",
   "obs.connection_details": "Verbindungseinstellungen (Port & Passwort)",
-  "obs.auto_uses_connected_provider": "Verwendet den aktuell verbundenen Anbieter aus „Anbieter & Modelle“ für automatische Clips nach dem Stream."
+  "obs.auto_uses_connected_provider": "Verwendet den aktuell verbundenen Anbieter aus „Anbieter & Modelle“ für automatische Clips nach dem Stream.",
+  "publish.connectors.yt_client_missing": "Bitte zuerst Google OAuth Client ID und Client Secret eingeben.",
+  "publish.connectors.yt_connected": "YouTube-Kanal {{name}} verbunden",
+  "publish.connectors.yt_auth_failed": "YouTube-Autorisierung fehlgeschlagen oder abgelaufen. Bitte erneut versuchen.",
+  "publish.connectors.yt_quota_usage": "Heutige YouTube-Uploads: {{count}} / {{limit}} (Reset um 00:00 Uhr Pazifikzeit)",
+  "publish.connectors.yt_channels_label": "Verbundene YouTube-Kanäle",
+  "publish.connectors.yt_use_channel": "Aktivieren",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Lokal (0600) im Datenverzeichnis gespeichert. Veröffentlichen Sie Ihre Google-OAuth-App auf Production, damit Refresh-Tokens nicht nach 7 Tagen ablaufen.",
+  "publish.connectors.yt_waiting_browser": "Warte auf Google-Anmeldung im Browser…",
+  "publish.connectors.yt_add_channel_btn": "Weiteren YouTube-Kanal verbinden",
+  "publish.connectors.yt_connect_btn": "YouTube-Kanal verbinden",
+  "publish.connectors.yt_or_overseas": "Oder über Auslands-Gateway verbinden (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "YouTube-Kanal"
 }

@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "สลับใช้งาน",
   "settings.providers.set_as_default_provider": "ตั้งเป็นผู้ให้บริการเริ่มต้นหลังทดสอบผ่าน",
   "obs.connection_details": "การตั้งค่าการเชื่อมต่อ (พอร์ตและรหัสผ่าน)",
-  "obs.auto_uses_connected_provider": "ใช้ผู้ให้บริการที่เชื่อมต่ออยู่ใน «ผู้ให้บริการและโมเดล» เพื่อตัดคลิปอัตโนมัติหลังจบไลฟ์"
+  "obs.auto_uses_connected_provider": "ใช้ผู้ให้บริการที่เชื่อมต่ออยู่ใน «ผู้ให้บริการและโมเดล» เพื่อตัดคลิปอัตโนมัติหลังจบไลฟ์",
+  "publish.connectors.yt_client_missing": "กรุณากรอก Google OAuth Client ID และ Client Secret ก่อน",
+  "publish.connectors.yt_connected": "เชื่อมต่อช่อง YouTube {{name}} แล้ว",
+  "publish.connectors.yt_auth_failed": "การอนุญาต YouTube ล้มเหลวหรือหมดอายุ โปรดลองอีกครั้ง",
+  "publish.connectors.yt_quota_usage": "โควตาอัปโหลด YouTube วันนี้: {{count}} / {{limit}} (รีเซ็ต 00:00 เวลาแปซิฟิก)",
+  "publish.connectors.yt_channels_label": "ช่อง YouTube ที่เชื่อมต่อแล้ว",
+  "publish.connectors.yt_use_channel": "ตั้งเป็นช่องหลัก",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "บันทึกไว้ในเครื่อง (0600) ในโฟลเดอร์ข้อมูล เผยแพร่แอป Google OAuth เป็น Production เพื่อไม่ให้โทเค็นหมดอายุใน 7 วัน",
+  "publish.connectors.yt_waiting_browser": "กำลังรอการลงชื่อเข้าใช้ Google ในเบราว์เซอร์…",
+  "publish.connectors.yt_add_channel_btn": "เชื่อมต่อช่อง YouTube อื่น",
+  "publish.connectors.yt_connect_btn": "เชื่อมต่อช่อง YouTube",
+  "publish.connectors.yt_or_overseas": "หรือเชื่อมต่อผ่านเกตเวย์ต่างประเทศ (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "ช่อง YouTube"
 }

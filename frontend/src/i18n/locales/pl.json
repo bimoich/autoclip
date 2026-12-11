@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Użyj",
   "settings.providers.set_as_default_provider": "Ustaw jako domyślnego dostawcę po udanym teście",
   "obs.connection_details": "Ustawienia połączenia (port i hasło)",
-  "obs.auto_uses_connected_provider": "Używa dostawcy połączonego w sekcji Dostawcy i modele do automatycznego tworzenia klipów po transmisji."
+  "obs.auto_uses_connected_provider": "Używa dostawcy połączonego w sekcji Dostawcy i modele do automatycznego tworzenia klipów po transmisji.",
+  "publish.connectors.yt_client_missing": "Najpierw wprowadź Google OAuth Client ID oraz Client Secret.",
+  "publish.connectors.yt_connected": "Połączono kanał YouTube {{name}}",
+  "publish.connectors.yt_auth_failed": "Autoryzacja YouTube nie powiodła się lub wygasła. Spróbuj ponownie.",
+  "publish.connectors.yt_quota_usage": "Dzisiejsze przesłania na YouTube: {{count}} / {{limit}} (reset o 00:00 czasu pacyficznego)",
+  "publish.connectors.yt_channels_label": "Połączone kanały YouTube",
+  "publish.connectors.yt_use_channel": "Ustaw aktywny",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Przechowywane lokalnie (0600) w katalogu danych. Opublikuj aplikację Google OAuth w trybie Production, aby tokeny nie wygasały po 7 dniach.",
+  "publish.connectors.yt_waiting_browser": "Oczekiwanie na logowanie Google w przeglądarce…",
+  "publish.connectors.yt_add_channel_btn": "Połącz kolejny kanał YouTube",
+  "publish.connectors.yt_connect_btn": "Połącz kanał YouTube",
+  "publish.connectors.yt_or_overseas": "Lub połącz przez bramkę zewnętrzną (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "Kanał YouTube"
 }

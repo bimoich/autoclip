@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "Usa",
   "settings.providers.set_as_default_provider": "Imposta come provider predefinito dopo il test riuscito",
   "obs.connection_details": "Impostazioni di connessione (porta e password)",
-  "obs.auto_uses_connected_provider": "Usa il provider connesso in Provider e modelli per creare clip automaticamente dopo la diretta."
+  "obs.auto_uses_connected_provider": "Usa il provider connesso in Provider e modelli per creare clip automaticamente dopo la diretta.",
+  "publish.connectors.yt_client_missing": "Inserisci prima Client ID e Client Secret di Google OAuth.",
+  "publish.connectors.yt_connected": "Canale YouTube {{name}} connesso",
+  "publish.connectors.yt_auth_failed": "Autorizzazione YouTube non riuscita o scaduta. Riprova.",
+  "publish.connectors.yt_quota_usage": "Caricamenti YouTube giornalieri: {{count}} / {{limit}} (reset 00:00 Pacifico)",
+  "publish.connectors.yt_channels_label": "Canali YouTube connessi",
+  "publish.connectors.yt_use_channel": "Imposta attivo",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "Salvato localmente (0600) nella cartella dati. Pubblica l’app Google OAuth in Produzione per evitare la scadenza dopo 7 giorni.",
+  "publish.connectors.yt_waiting_browser": "In attesa dell’accesso Google nel browser…",
+  "publish.connectors.yt_add_channel_btn": "Connetti un altro canale YouTube",
+  "publish.connectors.yt_connect_btn": "Connetti canale YouTube",
+  "publish.connectors.yt_or_overseas": "Oppure connetti tramite gateway esterno (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "Canale YouTube"
 }

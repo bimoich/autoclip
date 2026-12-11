@@ -323,6 +323,9 @@ def cancel_record(project_id: str, request_id: str, config: UploadPostConfig | N
     if record.get("provider") == "bilibili":
         from backend.services.bilibili_publisher import cancel_record as cancel_bilibili
         return cancel_bilibili(project_id, request_id, session=session)
+    if record.get("provider") == "youtube_direct":
+        from backend.services.youtube_publisher import cancel_scheduled as cancel_youtube_direct
+        return cancel_youtube_direct(project_id, request_id, session=session)
     if record.get("provider") == "zernio":
         if record.get("status") == "cancelled":
             return {"ok": True, "request_id": request_id, "status": "cancelled"}

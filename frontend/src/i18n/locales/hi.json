@@ -3025,5 +3025,19 @@
   "settings.providers.switch_to_use": "उपयोग करें",
   "settings.providers.set_as_default_provider": "परीक्षण सफल होने के बाद वर्तमान डिफ़ॉल्ट प्रदाता बनाएं",
   "obs.connection_details": "कनेक्शन सेटिंग्स (पोर्ट और पासवर्ड)",
-  "obs.auto_uses_connected_provider": "स्ट्रीम के बाद अपने-आप क्लिप बनाने के लिए «प्रदाता और मॉडल» में जुड़े प्रदाता का उपयोग करता है।"
+  "obs.auto_uses_connected_provider": "स्ट्रीम के बाद अपने-आप क्लिप बनाने के लिए «प्रदाता और मॉडल» में जुड़े प्रदाता का उपयोग करता है।",
+  "publish.connectors.yt_client_missing": "पहले अपना Google OAuth Client ID और Client Secret दर्ज करें।",
+  "publish.connectors.yt_connected": "YouTube चैनल {{name}} जुड़ गया",
+  "publish.connectors.yt_auth_failed": "YouTube अनुमति विफल रही या समाप्त हो गई। कृपया पुनः प्रयास करें।",
+  "publish.connectors.yt_quota_usage": "आज के YouTube अपलोड: {{count}} / {{limit}} (00:00 पैसिफ़िक समय पर रीसेट)",
+  "publish.connectors.yt_channels_label": "जुड़े हुए YouTube चैनल",
+  "publish.connectors.yt_use_channel": "सक्रिय करें",
+  "publish.connectors.yt_client_id_label": "Google OAuth Client ID",
+  "publish.connectors.yt_client_secret_label": "Google OAuth Client Secret",
+  "publish.connectors.yt_local_note": "आपके डेटा फ़ोल्डर में स्थानीय रूप से (0600) सहेजा गया। अपने Google OAuth ऐप को Production में प्रकाशित करें ताकि टोकन 7 दिनों में समाप्त न हों।",
+  "publish.connectors.yt_waiting_browser": "ब्राउज़र में Google साइन-इन की प्रतीक्षा है…",
+  "publish.connectors.yt_add_channel_btn": "एक और YouTube चैनल जोड़ें",
+  "publish.connectors.yt_connect_btn": "YouTube चैनल जोड़ें",
+  "publish.connectors.yt_or_overseas": "या बाहरी गेटवे के माध्यम से जोड़ें (Zernio / Upload-Post)",
+  "publish.connectors.yt_channel_select_label": "YouTube चैनल"
 }

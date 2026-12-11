@@ -1,4 +1,4 @@
-# Windows 覆盖升级 + 安装后冒烟。desktop-build.yml 的 smoke-windows-x64 和 windows-install-smoke.yml 共用。
+﻿# Windows 覆盖升级 + 安装后冒烟。desktop-build.yml 的 smoke-windows-x64 和 windows-install-smoke.yml 共用。
 #
 #   pwsh scripts/windows_upgrade_smoke.ps1 -NewInstaller <本次构建的 setup.exe>
 #
@@ -27,8 +27,13 @@ function Get-InstallDir {
 }
 
 Write-Host '==> 安装上一个正式版'
-$prev = gh release view --repo $repo --json tagName -q .tagName
-gh release download $prev --repo $repo --pattern '*x64-setup.exe' --dir old --clobber
+$releaseRepo = $repo
+$prev = gh release view --repo $releaseRepo --json tagName -q .tagName 2>$null
+if ($LASTEXITCODE -ne 0 -or -not $prev) {
+  $releaseRepo = 'zhouxiaoka/autoclip'
+  $prev = gh release view --repo $releaseRepo --json tagName -q .tagName
+}
+gh release download $prev --repo $releaseRepo --pattern '*x64-setup.exe' --dir old --clobber
 $old = Get-ChildItem old\*x64-setup.exe | Select-Object -First 1
 $p = Start-Process $old.FullName -ArgumentList '/S' -Wait -PassThru
 if ($p.ExitCode -ne 0) { throw "旧版 $prev 安装失败: $($p.ExitCode)" }

@@ -1,5 +1,5 @@
 import { t } from '../i18n'
-import type { ConnectorsOverview, PlatformConnectorCard } from './connectorsApi'
+import type { ConnectorsOverview, PlatformConnectorCard, YouTubeDirectChannel } from './connectorsApi'
 import { defaultPlatforms, platformLabel, publishDestinations } from './uploadPost'
 import type { UploadPostProfile } from './uploadPostApi'
 
@@ -53,6 +53,7 @@ export function connectorSubtitle(card: PlatformConnectorCard): string {
 }
 
 export function gatewayBadge(gw: PlatformConnectorCard['gateway']): string {
+  if (gw === 'youtube_direct') return 'YouTube Direct'
   if (gw === 'zernio') return 'Zernio'
   if (gw === 'upload_post') return 'Upload-Post'
   if (gw === 'bluesky') return 'ATProto'
@@ -64,6 +65,9 @@ export interface ResolvedOverviewChannels {
   upConfigured: boolean
   biliConfigured: boolean
   bskyConfigured: boolean
+  ytDirectConfigured: boolean
+  ytDirectChannels: YouTubeDirectChannel[]
+  ytDirectActiveChannelId: string
   zernioConfigured: boolean
   zernioPlatforms: string[]
   zernioReconnect: string[]
@@ -81,6 +85,7 @@ export function resolveOverviewChannels(
   const upCh = data?.channels?.upload_post
   const biliCh = data?.channels?.bilibili
   const bskyCh = data?.channels?.bluesky
+  const ytCh = data?.channels?.youtube_direct
   const zCh = data?.channels?.zernio
   const profiles = upCh?.profiles || []
   const current = options.currentUser || ''
@@ -89,7 +94,12 @@ export function resolveOverviewChannels(
     : (profiles.some((p) => p.username === upCh?.user) ? (upCh?.user || '') : (profiles[0]?.username || upCh?.user || ''))
   const upConnected = profiles.find((p) => p.username === nextUser)?.connected_platforms || []
   const zernioPlatforms = zCh?.connected_platforms || []
-  const combinedOverseas = Array.from(new Set([...zernioPlatforms, ...upConnected]))
+  const ytDirectConfigured = Boolean(ytCh?.configured && !ytCh?.needs_reconnect)
+  const combinedOverseas = Array.from(new Set([
+    ...zernioPlatforms,
+    ...upConnected,
+    ...(ytDirectConfigured ? ['youtube'] : []),
+  ]))
   const available = Array.from(new Set([
     ...publishDestinations(combinedOverseas, Boolean(biliCh?.configured)),
     ...(options.includeBluesky && bskyCh?.configured ? ['bluesky'] : []),
@@ -98,6 +108,9 @@ export function resolveOverviewChannels(
     upConfigured: Boolean(upCh?.configured),
     biliConfigured: Boolean(biliCh?.configured),
     bskyConfigured: Boolean(bskyCh?.configured),
+    ytDirectConfigured,
+    ytDirectChannels: ytCh?.channels || [],
+    ytDirectActiveChannelId: ytCh?.channel_id || '',
     zernioConfigured: Boolean(zCh?.configured),
     zernioPlatforms,
     zernioReconnect: zCh?.reconnect_platforms || [],
