@@ -46,6 +46,29 @@ def allowed_origins() -> list[str]:
     return list(dict.fromkeys([*DEFAULT_ALLOWED_ORIGINS, *extra]))
 
 
+def allowed_hosts() -> tuple[str, ...]:
+    raw = os.getenv("AUTOCLIP_ALLOWED_HOSTS", "")
+    return tuple(h.strip().lower() for h in raw.split(",") if h.strip())
+
+
+def is_host_allowed(hostname: str, extra_hosts: Iterable[str] | None = None) -> bool:
+    normalized = hostname.strip().lower()
+    if normalized in LOCAL_HOSTNAMES:
+        return True
+    patterns = allowed_hosts() if extra_hosts is None else extra_hosts
+    for pattern in patterns:
+        pat = pattern.strip().lower()
+        if not pat:
+            continue
+        if pat.startswith("*."):
+            suffix = pat[1:]
+            if normalized.endswith(suffix) and len(normalized) > len(suffix):
+                return True
+        elif normalized == pat:
+            return True
+    return False
+
+
 def _header(scope: Scope, name: bytes) -> str:
     for key, value in scope.get("headers") or ():
         if key == name:
@@ -80,7 +103,7 @@ class LocalOriginGuard:
             return
 
         host = _header(scope, b"host")
-        if self.enforce_local_host and host and _hostname(host) not in LOCAL_HOSTNAMES:
+        if self.enforce_local_host and host and not is_host_allowed(_hostname(host)):
             await self._reject(scope, receive, send, "host_not_allowed")
             return
 

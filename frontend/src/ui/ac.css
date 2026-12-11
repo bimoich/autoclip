@@ -806,3 +806,22 @@ details.ac-provider-model-block[open] > summary.ac-provider-model-group::before 
 [data-theme="dark"] .ac-status-filter-caret {
   color: rgba(255, 255, 255, 0.6);
 }
+
+/* ---- mobile responsive polish (390px–640px phone screens) ---- */
+@media (max-width: 640px) {
+  .ac-page { padding: 20px 16px 64px; }
+  .ac-home-content { padding: 20px 16px 48px !important; }
+  .ac-header-left { gap: 8px; }
+  .ac-header-actions { gap: 8px; }
+  .ac-header-permanent { gap: 6px; }
+  .ac-header-back { height: 36px; padding: 0 10px 0 6px; font-size: 13px; }
+  .ac-section-head { flex-direction: column; align-items: flex-start; gap: 12px; }
+  .ac-grid-3 { gap: 16px; }
+  .ac-card-body { padding: 12px 14px 10px; }
+  .ac-card-actions { opacity: 1; }
+  .ac-btn { min-height: 40px; }
+  .ac-btn--sm { min-height: 36px; }
+  .ac-dialog { width: calc(100vw - 24px); max-height: calc(100vh - 24px); padding: 18px 16px 16px; }
+  .ac-dialog-foot { flex-direction: column-reverse; align-items: stretch; gap: 8px; }
+  .ac-dialog-foot .right { width: 100%; justify-content: flex-end; }
+}

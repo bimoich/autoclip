@@ -131,6 +131,38 @@ const filenameFromDisposition = (contentDisposition: string | undefined, fallbac
   return plain ? plain[1] : fallback
 }
 
+const REMOTE_TOKEN_STORAGE_KEY = 'autoclip_remote_token'
+
+const readRemoteToken = (): string | null => {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null
+    const token = window.localStorage.getItem(REMOTE_TOKEN_STORAGE_KEY)
+    return token && token.trim() ? token.trim() : null
+  } catch {
+    return null
+  }
+}
+
+const bootstrapRemotePairing = () => {
+  if (typeof window === 'undefined' || !window.location) return
+  try {
+    const params = new URLSearchParams(window.location.search)
+    const token = params.get('token')?.trim()
+    if (!token) return
+    window.localStorage?.setItem(REMOTE_TOKEN_STORAGE_KEY, token)
+    params.delete('token')
+    const nextSearch = params.toString()
+    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
+    window.history?.replaceState?.(window.history.state, '', cleanUrl)
+    const base = apiConfigManager.getBaseUrl().replace(/\/$/, '')
+    void axios.post(`${base}/auth/pair`, { token }, { withCredentials: true }).catch(() => undefined)
+  } catch {
+    // Ignore pairing errors in restricted environments or tests.
+  }
+}
+
+bootstrapRemotePairing()
+
 api.interceptors.request.use(
   async config => {
     if (isTauriRuntime() && !apiConfigManager.isReady()) {
@@ -138,6 +170,18 @@ api.interceptors.request.use(
       if (config.signal?.aborted) throw new axios.CanceledError(undefined, undefined, config)
     }
     config.baseURL = apiConfigManager.getBaseUrl()
+    const remoteToken = readRemoteToken()
+    if (remoteToken) {
+      const headers = config.headers as Record<string, unknown> | undefined
+      const hasAuth = headers && ('Authorization' in headers || 'authorization' in headers)
+      if (!hasAuth) {
+        if (config.headers && typeof (config.headers as any).set === 'function') {
+          (config.headers as any).set('Authorization', `Bearer ${remoteToken}`)
+        } else {
+          config.headers = { ...(config.headers as any), Authorization: `Bearer ${remoteToken}` } as any
+        }
+      }
+    }
     config.metadata = { ...config.metadata, startTime: Date.now() }
     return config
   },
