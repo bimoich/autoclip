@@ -238,6 +238,6 @@ class RemoteAuthMiddleware:
 
         response = JSONResponse(
             status_code=401,
-            content={"detail": "Unauthorized", "error_code": "remote_auth_required"},
+            content={"detail": "Remote authentication required"},
         )
         await response(scope, receive, send)

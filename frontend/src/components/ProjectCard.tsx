@@ -30,6 +30,9 @@ import { useFlag } from '../analytics/flags'
 //   getProgressStatus 
 // } from '../utils/statusUtils'
 import dayjs from 'dayjs'
+import relativeTime from 'dayjs/plugin/relativeTime'
+
+dayjs.extend(relativeTime)
 
 // Tracks which project ids have already had a best-effort auto-start, surviving
 // component remounts (the list briefly unmounts while HomePage shows its
@@ -278,7 +281,8 @@ const ProjectCard: React.FC<ProjectCardProps> = ({ project, onDelete, onRetry, o
         <div className="ac-card-thumb" style={{ backgroundImage: videoThumbnail ? `url(${videoThumbnail})` : undefined }}>
           {(!failed || !weakLocalTimeline) && (
             <button type="button" className="ac-project-open" aria-label={project.name} onClick={openProject}>
-              {!videoThumbnail && !isManagedRunning && <Icon.Play size={30} />}
+              {!videoThumbnail && !isManagedRunning && !isDownloading && !isImporting && <Icon.Play size={30} />}
+              {!videoThumbnail && (isDownloading || isImporting) && <span className="ac-project-thumb-shimmer" aria-label={t("生成封面中…")} />}
             </button>
           )}
           {isManagedRunning && (

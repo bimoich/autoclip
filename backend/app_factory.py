@@ -357,7 +357,7 @@ def create_app(mode: str = "web") -> FastAPI:
         if not expected_token or not hmac.compare_digest(payload.token, expected_token):
             return JSONResponse(
                 status_code=401,
-                content={"detail": "Invalid remote access token", "error_code": "invalid_remote_token"},
+                content={"detail": "Invalid remote access token"},
             )
         is_https = (
             request.url.scheme == "https"

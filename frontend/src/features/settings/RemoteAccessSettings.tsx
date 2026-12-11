@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react'
-import { Switch, message } from 'antd'
 import { useTranslation } from 'react-i18next'
 import { t } from '../../i18n'
 import api from '../../services/api'
-import { Btn, Row, Section } from '../../ui'
+import { Btn, Row, Section, Segmented, acToast } from '../../ui'
 
 interface RemoteAccessConfig {
   enabled: boolean
@@ -66,9 +65,9 @@ export default function RemoteAccessSettings() {
         public_url: publicUrl.trim(),
       })) as unknown as RemoteAccessConfig
       applyConfig(res)
-      message.success(t('settings.remote.saved'))
+      acToast.success(t('settings.remote.saved'))
     } catch {
-      message.error(t('settings.remote.save_failed'))
+      acToast.error(t('settings.remote.save_failed'))
     } finally {
       setSaving(false)
     }
@@ -81,9 +80,9 @@ export default function RemoteAccessSettings() {
         rotate_token: true,
       })) as unknown as RemoteAccessConfig
       applyConfig(res)
-      message.success(t('settings.remote.rotated'))
+      acToast.success(t('settings.remote.rotated'))
     } catch {
-      message.error(t('settings.remote.save_failed'))
+      acToast.error(t('settings.remote.save_failed'))
     } finally {
       setRotating(false)
     }
@@ -93,9 +92,9 @@ export default function RemoteAccessSettings() {
     if (!pairingUrl) return
     try {
       await navigator.clipboard.writeText(pairingUrl)
-      message.success(t('settings.remote.copied'))
+      acToast.success(t('settings.remote.copied'))
     } catch {
-      message.error(t('settings.remote.copy_failed'))
+      acToast.error(t('settings.remote.copy_failed'))
     }
   }
 
@@ -103,11 +102,15 @@ export default function RemoteAccessSettings() {
     <Section title={t('settings.remote.title')} description={t('settings.remote.desc')}>
       <div className="ac-rows">
         <Row label={t('settings.remote.enable')} hint={t('settings.remote.enable_hint')}>
-          <Switch
-            aria-label={t('settings.remote.enable')}
-            checked={enabled}
-            onChange={setEnabled}
-            disabled={loading}
+          <Segmented
+            size="sm"
+            ariaLabel={t('settings.remote.enable')}
+            value={enabled ? 'on' : 'off'}
+            onChange={(v) => setEnabled(v === 'on')}
+            options={[
+              { value: 'off', label: t('关闭') },
+              { value: 'on', label: t('开启') },
+            ]}
           />
         </Row>
         <Row label={t('settings.remote.public_url')} hint={t('settings.remote.public_url_hint')} wide>

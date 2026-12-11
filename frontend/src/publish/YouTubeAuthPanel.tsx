@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { message } from 'antd'
 import { t } from '../i18n'
-import { Btn, StatusDot } from '../ui'
+import { Btn, StatusDot, acToast } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
 import { connectorsApi, notifyConnectorsChanged, type ConnectorsOverview } from './connectorsApi'
 import { readApiDetail } from './uploadPost'
@@ -61,7 +60,7 @@ export const YouTubeAuthPanel: React.FC<{
           const poll = await connectorsApi.pollYouTubeDirectAuth(started.session_id)
           if (poll.status === 'completed') {
             stopPolling()
-            message.success(t('publish.connectors.yt_connected', { name: poll.channel_title || poll.channel_id }))
+            acToast.success(t('publish.connectors.yt_connected', { name: poll.channel_title || poll.channel_id }))
             notifyConnectorsChanged()
             const next = await refreshOverview()
             onAuthorized?.('youtube', next ?? undefined)
@@ -101,7 +100,7 @@ export const YouTubeAuthPanel: React.FC<{
     setError(null)
     try {
       await connectorsApi.clearYouTubeDirectConfig(channelId)
-      message.success(t('publish.connectors.disconnected'))
+      acToast.success(t('publish.connectors.disconnected'))
       notifyConnectorsChanged()
       await refreshOverview()
     } catch (err) {
