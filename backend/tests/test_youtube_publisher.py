@@ -198,8 +198,8 @@ def test_resumable_upload_308_resume_and_thumbnail_playlist(isolated_data_dir: P
 
     progress_events: list[tuple[int, int]] = []
     with (
-        patch("backend.services.publish_export.load_clip_meta", return_value={"id": "c1", "title": "My Short"}),
-        patch("backend.services.publish_export.export_clip", return_value={"ok": True, "path": str(video), "preset": "shorts"}),
+        patch("backend.services.publish_export.load_clip_meta", autospec=True, return_value={"id": "c1", "title": "My Short"}),
+        patch("backend.services.publish_export.export_clip", autospec=True, return_value={"ok": True, "path": str(video), "preset": "shorts"}),
     ):
         res = yt.upload_video(
             yt.YouTubePublishRequest(
@@ -276,3 +276,92 @@ def test_cancel_scheduled_deletes_video_and_is_idempotent(isolated_data_dir: Pat
     # Second cancel is idempotent without network calls
     again = up.cancel_record("proj-sched", "yt_vid_sched1", session=_FakeHttpClient([]))
     assert again["status"] == "cancelled"
+
+
+def test_real_clip_meta_export_request_and_output_variant_boundary(isolated_data_dir: Path, tmp_path: Path):
+    """Regression: load_clip_meta takes (project_id, clip_id) only, export_clip takes ExportRequest,
+    and output_variant_id resolves through studio.publishing.output_variant_meta."""
+    import json as _json
+    from backend.core.path_utils import get_project_directory
+    from backend.services.publish_export import ExportRequest
+
+    yt.save_config(
+        client_id="cid_test",
+        client_secret="csec_test",
+        refresh_token="rtok_ch1",
+        channel_id="UC_1",
+        channel_title="Chan 1",
+    )
+    video = tmp_path / "real_export.mp4"
+    video.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"v" * 2048)
+
+    # 1. Real clips_metadata.json on disk -> real load_clip_meta (no mock!) + ExportRequest verification
+    proj_dir = get_project_directory("proj-real")
+    meta_dir = proj_dir / "metadata"
+    meta_dir.mkdir(parents=True, exist_ok=True)
+    (meta_dir / "clips_metadata.json").write_text(
+        _json.dumps([{"id": "1", "generated_title": "Judul Dari Metadata", "outline": "Fallback"}]),
+        encoding="utf-8",
+    )
+
+    captured_export_reqs: list[ExportRequest] = []
+
+    def _fake_export(export_req: ExportRequest):
+        assert isinstance(export_req, ExportRequest)
+        captured_export_reqs.append(export_req)
+        return {"ok": True, "path": str(video), "preset": export_req.preset}
+
+    api_sess_1 = _FakeHttpClient([_FakeResp(200, {"access_token": "ya29.tok1", "expires_in": 3600})])
+    up_client_1 = _FakeHttpClient([
+        _FakeResp(200, headers={"Location": "https://upload.example/s1"}),
+        _FakeResp(200, {"id": "vid_real_1"}),
+    ])
+    with patch("backend.services.publish_export.export_clip", autospec=True, side_effect=_fake_export):
+        res1 = yt.upload_video(
+            yt.YouTubePublishRequest(project_id="proj-real", clip_id="1"),
+            session=api_sess_1,
+            http_client=up_client_1,
+        )
+    assert res1["video_id"] == "vid_real_1"
+    assert res1["title"] == "Judul Dari Metadata"
+    assert len(captured_export_reqs) == 1
+    assert captured_export_reqs[0].preset == "shorts"
+
+    # 2. Studio output_variant_id -> output_variant_meta (no re-export, uses clip['video_path'] & post kit)
+    variant_cover = tmp_path / "variant_cover.jpg"
+    variant_cover.write_bytes(b"\xff\xd8\xff\xe0" + b"c" * 64)
+    variant_meta = {
+        "video_path": str(video),
+        "strategy_id": "youtube_shorts",
+        "studio_job_id": "job123",
+        "revision": 2,
+        "source_type": "studio",
+        "warnings": [],
+        "post": {"title": "Studio Variant Title", "description": "Studio desc", "tags": ["ai", "clip"]},
+    }
+    api_sess_2 = _FakeHttpClient([
+        _FakeResp(200, {"access_token": "ya29.tok2", "expires_in": 3600}),
+        _FakeResp(200, {"items": []}),  # thumbnails.set from variant cover
+    ])
+    up_client_2 = _FakeHttpClient([
+        _FakeResp(200, headers={"Location": "https://upload.example/s2"}),
+        _FakeResp(200, {"id": "vid_variant_2"}),
+    ])
+    with (
+        patch("backend.services.studio.publishing.output_variant_meta", autospec=True, return_value=variant_meta),
+        patch("backend.services.studio.publish_kit.cover_file", autospec=True, return_value=(variant_cover, "image/jpeg")),
+    ):
+        res2 = yt.upload_video(
+            yt.YouTubePublishRequest(
+                project_id="proj-real",
+                clip_id="studio-job123",
+                output_variant_id="var_yt_1",
+            ),
+            session=api_sess_2,
+            http_client=up_client_2,
+        )
+    assert res2["video_id"] == "vid_variant_2"
+    assert res2["title"] == "Studio Variant Title"
+    assert res2["thumbnail_set"] is True
+    assert "#ai" in up_client_2.calls[0]["json"]["snippet"]["description"]
+

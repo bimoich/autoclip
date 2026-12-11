@@ -1081,16 +1081,25 @@ def _add_to_playlist(
     _raise_for_google_response(resp, "Tambah video ke playlist YouTube")
 
 
-def _resolve_cover_file(project_id: str, clip_id: str, extra: dict[str, Any]) -> Path | None:
+def _resolve_cover_file(
+    project_id: str,
+    clip_id: str,
+    extra: dict[str, Any],
+    *,
+    variant_cover: Path | None = None,
+) -> Path | None:
     explicit = extra.get("cover_path")
     if isinstance(explicit, str) and explicit.strip():
         p = Path(explicit.strip())
         if p.exists() and p.stat().st_size > 0:
             return p
+    if variant_cover is not None and variant_cover.exists() and variant_cover.stat().st_size > 0:
+        return variant_cover
     try:
         from backend.services import cover as cover_svc
 
-        for plat in ("bilibili", "douyin"):
+        # Prefer vertical ("douyin") cover first for YouTube Shorts, then landscape ("bilibili")
+        for plat in ("douyin", "bilibili"):
             p = cover_svc.cover_path(project_id, clip_id, plat)
             if p.exists() and p.stat().st_size > 0:
                 return p
@@ -1109,7 +1118,7 @@ def upload_video(
     on_progress: Callable[[int, int], None] | None = None,
 ) -> dict[str, Any]:
     """Export (or reuse variant) and upload a clip directly to YouTube via Data API v3."""
-    from backend.services.publish_export import export_clip, load_clip_meta
+    from backend.services.publish_export import ExportRequest, export_clip, load_clip_meta
 
     cfg = config or load_config()
     if not cfg.configured:
@@ -1122,9 +1131,63 @@ def upload_video(
 
     extra = dict(req.extra or {})
     target_channel_id = str(extra.get("youtube_channel_id") or "").strip() or None
-    clip = load_clip_meta(req.project_id, req.clip_id, output_variant_id=req.output_variant_id)
-    title = (req.title or clip.get("title") or "").strip()
-    description = req.description if req.description is not None else str(clip.get("description") or "")
+    preset = req.preset or "shorts"
+    variant_cover: Path | None = None
+
+    if req.output_variant_id:
+        from backend.services.studio import publish_kit
+        from backend.services.studio.publishing import output_variant_meta
+
+        clip = output_variant_meta(req.project_id, req.output_variant_id)
+        if clip.get("studio_job_id") and clip.get("strategy_id"):
+            try:
+                vc_path, _ = publish_kit.cover_file(
+                    req.project_id,
+                    clip["studio_job_id"],
+                    clip["strategy_id"],
+                    req.output_variant_id,
+                )
+                variant_cover = Path(vc_path) if vc_path else None
+            except Exception:  # noqa: BLE001
+                variant_cover = None
+        export: dict[str, Any] = {
+            "ok": True,
+            "path": clip["video_path"],
+            "preset": clip["strategy_id"],
+            "warnings": clip.get("warnings") or [],
+        }
+    else:
+        clip = load_clip_meta(req.project_id, req.clip_id)
+        export = export_clip(
+            ExportRequest(
+                project_id=req.project_id,
+                clip_id=req.clip_id,
+                preset=preset,
+                subtitles=req.subtitles,
+                title_card=req.title_card,
+            )
+        )
+
+    post = clip.get("post") or {}
+    description = req.description
+    if not description and post:
+        from backend.services.studio.publish_kit import caption_text
+
+        description = caption_text({
+            "description": post.get("description", ""),
+            "tags": post.get("tags", []),
+        }) or ""
+    if description is None:
+        description = str(clip.get("description") or "")
+
+    title = (
+        req.title
+        or post.get("title")
+        or clip.get("generated_title")
+        or clip.get("title")
+        or clip.get("outline")
+        or f"Clip {req.clip_id}"
+    ).strip()
 
     metadata = build_video_metadata(
         title=title,
@@ -1134,18 +1197,6 @@ def upload_video(
         visibility=req.visibility,
         extra=extra,
     )
-
-    if req.output_variant_id and clip.get("path"):
-        export = {"ok": True, "path": clip["path"], "preset": req.preset or clip.get("preset") or "shorts"}
-    else:
-        preset = req.preset or "shorts"
-        export = export_clip(
-            req.project_id,
-            req.clip_id,
-            preset=preset,
-            subtitles=req.subtitles,
-            title_card=req.title_card,
-        )
     video_path = Path(export["path"])
 
     token_info = refresh_access_token(cfg, channel_id=target_channel_id, session=session)
@@ -1169,7 +1220,7 @@ def upload_video(
     warnings: list[str] = list(export.get("warnings") or [])
 
     # Best-effort thumbnail upload
-    cover_file = _resolve_cover_file(req.project_id, req.clip_id, extra)
+    cover_file = _resolve_cover_file(req.project_id, req.clip_id, extra, variant_cover=variant_cover)
     thumbnail_set = False
     if cover_file is not None:
         try:
@@ -1218,6 +1269,7 @@ def upload_video(
         "strategy_id": strategy_id,
         "path": str(video_path),
         **({"output_variant_id": req.output_variant_id} if req.output_variant_id else {}),
+        **({"studio_job_id": clip["studio_job_id"], "revision": clip["revision"]} if clip.get("source_type") == "studio" else {}),
         "scheduled_date": req.scheduled_date,
         "privacy_status": metadata["status"]["privacyStatus"],
         "submitted_at": datetime.now(timezone.utc).isoformat(),
