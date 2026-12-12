@@ -1068,10 +1068,13 @@ details.ac-provider-model-block[open] > summary.ac-provider-model-group::before 
 @media (max-width: 640px) {
   .ac-page { padding: 20px 16px 64px; }
   .ac-home-content { padding: 20px 16px 48px !important; }
-  .ac-header-left { gap: 8px; }
-  .ac-header-actions { gap: 8px; }
+  .ac-header-left { gap: 6px; }
+  .ac-header-actions { gap: 6px; }
   .ac-header-permanent { gap: 6px; }
   .ac-header-back { height: 36px; padding: 0 10px 0 6px; font-size: 13px; }
+  .ac-launcher-textarea-wrap { flex-direction: column !important; align-items: stretch !important; gap: 10px !important; }
+  .ac-launcher-field { width: 100% !important; max-width: 100% !important; flex: 1 1 auto !important; }
+  .ac-launcher-field textarea { width: 100% !important; min-height: 56px; resize: none; }
   .ac-section-head { flex-direction: column; align-items: flex-start; gap: 12px; }
   .ac-grid-3 { gap: 16px; }
   .ac-card-body { padding: 12px 14px 10px; }
