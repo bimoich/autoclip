@@ -3,8 +3,18 @@ import { useLocation } from 'react-router-dom'
 
 const scrollPositions = new Map<string, number>()
 
+const MAX_SCROLL_ENTRIES = 50
 const RESTORE_TIMEOUT_MS = 600
 const RESTORE_TOLERANCE_PX = 2
+
+function recordScrollPosition(pathname: string, y: number) {
+  scrollPositions.delete(pathname)
+  scrollPositions.set(pathname, y)
+  if (scrollPositions.size > MAX_SCROLL_ENTRIES) {
+    const oldest = scrollPositions.keys().next().value
+    if (oldest !== undefined) scrollPositions.delete(oldest)
+  }
+}
 
 /**
  * Saves and restores window scroll position per route pathname across
@@ -23,7 +33,7 @@ export function useScrollRestoration() {
       if (rafId) return
       rafId = window.requestAnimationFrame(() => {
         rafId = 0
-        scrollPositions.set(activePathRef.current, window.scrollY)
+        recordScrollPosition(activePathRef.current, window.scrollY)
       })
     }
 

@@ -7,7 +7,7 @@ import { Btn, Row, Section, Segmented, acToast } from '../../ui'
 interface RemoteAccessConfig {
   enabled: boolean
   port: number
-  allowed_hosts: string[]
+  allowed_hosts: string
   public_url: string
   has_token: boolean
   token_masked: string

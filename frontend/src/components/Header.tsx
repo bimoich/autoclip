@@ -58,6 +58,7 @@ const Header: React.FC = () => {
           onClick={() => navigate('/')}
         >
           <span
+            className="ac-header-wordmark"
             style={{
               fontFamily: 'var(--ac-font-serif)',
               fontSize: '26px',
@@ -119,7 +120,9 @@ const Header: React.FC = () => {
           </div>
         )}
         <div className="ac-header-permanent">
-        <LanguageSelect />
+        <span className="ac-header-lang">
+          <LanguageSelect />
+        </span>
         {/* 返回入口由各页面页头承担（见 DESIGN.md App Layer），顶栏只留全局动作 */}
         <Button
           type="text"
@@ -139,9 +142,11 @@ const Header: React.FC = () => {
         />
         <Button
           type="text"
+          className="ac-header-settings-btn"
           icon={<SettingOutlined />}
           onClick={() => navigate('/settings')}
           aria-current={isSettings ? 'page' : undefined}
+          aria-label={t("设置")}
           style={{
             color: isSettings ? 'var(--ac-ink)' : 'var(--ac-sub)',
             border: '1px solid var(--ac-line)',
@@ -150,7 +155,7 @@ const Header: React.FC = () => {
             padding: '0 16px',
             background: isSettings ? 'var(--ac-line-2)' : 'var(--ac-card)',
           }}
-        >{t("设置")}</Button>
+        ><span className="ac-header-settings-label">{t("设置")}</span></Button>
         </div>
       </div>
     </AntHeader>

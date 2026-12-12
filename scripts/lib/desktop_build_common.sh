@@ -350,6 +350,9 @@ build_frontend() {
     local ver
     ver=$(app_version)
     (cd frontend && VITE_APP_VERSION="$ver" npm ci --silent && NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--max-old-space-size=4096" VITE_APP_VERSION="$ver" npm run build)
+    rm -rf "$RESOURCES_DIR/frontend/dist"
+    mkdir -p "$RESOURCES_DIR/frontend"
+    cp -R frontend/dist "$RESOURCES_DIR/frontend/dist"
     echo "OK"
 }
 

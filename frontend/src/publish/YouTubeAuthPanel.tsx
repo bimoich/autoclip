@@ -224,6 +224,11 @@ export const YouTubeAuthPanel: React.FC<{
             ? t('publish.connectors.yt_add_channel_btn')
             : t('publish.connectors.yt_connect_btn')}
         </Btn>
+        {waitingBrowser && (
+          <Btn size="sm" onClick={stopPolling}>
+            {t('取消')}
+          </Btn>
+        )}
       </div>
     </div>
   )
