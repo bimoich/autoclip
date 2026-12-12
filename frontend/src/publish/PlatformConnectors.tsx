@@ -5,6 +5,7 @@ import { Btn, Dialog, Icon, StatusDot } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
 import { BilibiliAuthPanel } from './BilibiliAuthPanel'
 import { BlueskyAuthPanel } from './BlueskyAuthPanel'
+import { YouTubeAuthPanel } from './YouTubeAuthPanel'
 import {
   connectorName,
   connectorSubtitle,
@@ -65,7 +66,8 @@ export const PlatformAuthDialog: React.FC<{
 
   if (!open || !platform) return null
 
-  const isOverseas = platform !== 'bilibili' && platform !== 'bluesky'
+  const isYouTube = platform === 'youtube'
+  const isOverseas = platform !== 'bilibili' && platform !== 'bluesky' && !isYouTube
 
   const dialogTitle = platform === 'bilibili'
     ? t('publish.connectors.auth_bili_title')
@@ -120,6 +122,39 @@ export const PlatformAuthDialog: React.FC<{
           onAuthorized={onAuthorized}
           onClose={onClose}
         />
+      )}
+
+      {isYouTube && (
+        <>
+          <YouTubeAuthPanel
+            channel={overview?.channels?.youtube_direct}
+            error={error}
+            setError={setError}
+            refreshOverview={refreshOverview}
+            onAuthorized={onAuthorized}
+            onClose={onClose}
+          />
+          <details className="ac-disclosure" style={{ marginTop: 12 }}>
+            <summary>{t('publish.connectors.yt_or_overseas')}</summary>
+            <div style={{ marginTop: 10 }}>
+              <OverseasGatewayPanel
+                open={open}
+                platform={platform}
+                overview={overview}
+                initialOverview={initialOverview}
+                error={error}
+                setError={setError}
+                savingZernio={savingZernio}
+                setSavingZernio={setSavingZernio}
+                savingUp={savingUp}
+                setSavingUp={setSavingUp}
+                refreshOverview={refreshOverview}
+                onAuthorized={onAuthorized}
+                onClose={onClose}
+              />
+            </div>
+          </details>
+        </>
       )}
 
       {isOverseas && (

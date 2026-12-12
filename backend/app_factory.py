@@ -2,13 +2,15 @@
 统一的后端应用工厂函数
 支持 web 和 desktop 两种模式
 """
+import hmac
 import logging
 import os
 from pathlib import Path
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel
 
 from backend import __version__
 from backend.services import ytdlp_runtime as _ytdlp_runtime
@@ -27,9 +29,30 @@ from backend.core.error_middleware import (
 from fastapi.exceptions import RequestValidationError
 from fastapi import HTTPException
 from backend.core.local_origin_guard import LocalOriginGuard, allowed_origins
+from backend.core.remote_auth import (
+    REMOTE_TOKEN_COOKIE,
+    RemoteAuthMiddleware,
+    build_remote_config_payload,
+    get_remote_port,
+    get_remote_token,
+    is_remote_access_enabled,
+    save_remote_config,
+)
 
 logger = logging.getLogger(__name__)
 WEB_DIST_DIR = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+
+
+class RemotePairRequest(BaseModel):
+    token: str
+
+
+class RemoteAccessConfigUpdate(BaseModel):
+    enabled: bool | None = None
+    port: int | None = None
+    allowed_hosts: str | None = None
+    public_url: str | None = None
+    rotate_token: bool = False
 
 def create_app(mode: str = "web") -> FastAPI:
     """
@@ -75,6 +98,8 @@ def create_app(mode: str = "web") -> FastAPI:
     
     # 设置应用状态
     app.state.mode = mode
+    app.state.remote_access_boot_enabled = is_remote_access_enabled()
+    app.state.remote_access_boot_port = get_remote_port()
     if mode == "desktop":
         from backend.api.v1.replay_channels import router as replay_router
         app.include_router(replay_router, prefix="/api/v1/replay-channels")
@@ -86,6 +111,7 @@ def create_app(mode: str = "web") -> FastAPI:
     # 来源守卫在内、CORS 在外：预检由 CORS 应答，其他网页的写请求由守卫拦下。
     # 以前是 allow_origins=["*"] + allow_credentials，任意网页都能读设置里的 API Key。
     origins = allowed_origins()
+    app.add_middleware(RemoteAuthMiddleware)
     app.add_middleware(LocalOriginGuard, origins=origins, enforce_local_host=(mode == "desktop"))
     app.add_middleware(
         CORSMiddleware,
@@ -301,6 +327,53 @@ def create_app(mode: str = "web") -> FastAPI:
             "default_category": "default"
         }
     
+    @app.get("/api/v1/remote-access/config")
+    async def get_remote_access_config():
+        restart_required = (
+            is_remote_access_enabled() != app.state.remote_access_boot_enabled
+            or get_remote_port() != app.state.remote_access_boot_port
+        )
+        return build_remote_config_payload(restart_required=restart_required)
+
+    @app.put("/api/v1/remote-access/config")
+    async def update_remote_access_config(payload: RemoteAccessConfigUpdate):
+        save_remote_config(
+            enabled=payload.enabled,
+            port=payload.port,
+            allowed_hosts=payload.allowed_hosts,
+            public_url=payload.public_url,
+            rotate_token=payload.rotate_token,
+        )
+        restart_required = (
+            is_remote_access_enabled() != app.state.remote_access_boot_enabled
+            or get_remote_port() != app.state.remote_access_boot_port
+        )
+        return build_remote_config_payload(restart_required=restart_required)
+
+    @app.post("/api/v1/auth/pair")
+    async def pair_remote_access(payload: RemotePairRequest, request: Request):
+        """Validate remote access token and set an HttpOnly cookie for native media/downloads."""
+        expected_token = get_remote_token()
+        if not expected_token or not hmac.compare_digest(payload.token, expected_token):
+            return JSONResponse(
+                status_code=401,
+                content={"detail": "Invalid remote access token"},
+            )
+        is_https = (
+            request.url.scheme == "https"
+            or request.headers.get("x-forwarded-proto", "").lower() == "https"
+        )
+        response = JSONResponse(content={"status": "ok"})
+        response.set_cookie(
+            key=REMOTE_TOKEN_COOKIE,
+            value=expected_token,
+            httponly=True,
+            samesite="lax",
+            secure=is_https,
+            path="/",
+        )
+        return response
+
     # 根健康检查
     @app.get("/health")
     async def root_health():
@@ -318,7 +391,7 @@ def create_app(mode: str = "web") -> FastAPI:
     
     # HashRouter only needs index.html at /. Mount last so API routes retain
     # precedence; expose only the built frontend, never the project/data root.
-    if mode == "web" and (WEB_DIST_DIR / "index.html").is_file():
+    if (mode == "web" or is_remote_access_enabled()) and (WEB_DIST_DIR / "index.html").is_file():
         app.mount("/", StaticFiles(directory=WEB_DIST_DIR, html=True), name="frontend")
 
     return app

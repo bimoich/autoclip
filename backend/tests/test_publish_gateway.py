@@ -448,3 +448,43 @@ def test_local_record_write_error_after_remote_acceptance_preserves_non_failed_s
     assert b_res["status"] == "completed"
     assert b_res["url"].endswith("/post/3kdisk")
     assert "warning" in b_res
+
+
+def test_youtube_direct_gateway_precedence_and_overview(isolated_data_dir: Path, monkeypatch):
+    from backend.services import youtube_publisher as yt
+
+    assert "youtube_direct" in gateway.GATEWAYS
+    assert gateway.GATEWAYS["youtube_direct"].kind == "direct"
+    assert gateway.GATEWAYS["youtube_direct"].supported_platforms == ("youtube",)
+
+    # 1. When YouTube Direct is NOT configured, fallback to Zernio / Upload-Post
+    up.save_config(api_key="up_key_1234", user="main")
+    with patch.object(up, "list_profiles", return_value=[{"username": "main", "connected_platforms": ["youtube"], "reconnect_platforms": []}]):
+        ov_fallback = gateway.get_connectors_overview(fetch_remote=True)
+    yt_card_fallback = next(p for p in ov_fallback["platforms"] if p["platform"] == "youtube")
+    assert yt_card_fallback["gateway"] == "upload_post"
+    assert yt_card_fallback["connected"] is True
+
+    # 2. When YouTube Direct IS configured, it takes precedence over Zernio and Upload-Post
+    yt.save_config(
+        client_id="cid_test",
+        client_secret="csec_test",
+        refresh_token="rtok_ch1",
+        channel_id="UC_DIRECT",
+        channel_title="MasBim Channel",
+    )
+    zernio.save_config("sk_live_zernio_1234")
+    with (
+        patch.object(yt, "refresh_access_token", return_value={"access_token": "ya29.ok", "channel_id": "UC_DIRECT", "channel_title": "MasBim Channel"}),
+        patch.object(yt, "get_channel_info", return_value={"channel_id": "UC_DIRECT", "channel_title": "MasBim Channel"}),
+        patch.object(zernio, "list_accounts", return_value=[{"platform": "youtube", "display_name": "Zernio YT", "active": True, "needs_reconnect": False}]),
+        patch.object(up, "list_profiles", return_value=[{"username": "main", "connected_platforms": ["youtube"], "reconnect_platforms": []}]),
+    ):
+        ov_direct = gateway.get_connectors_overview(fetch_remote=True)
+    yt_card = next(p for p in ov_direct["platforms"] if p["platform"] == "youtube")
+    assert yt_card["gateway"] == "youtube_direct"
+    assert yt_card["account_label"] == "MasBim Channel"
+    assert yt_card["connected"] is True
+    assert ov_direct["channels"]["youtube_direct"]["configured"] is True
+    assert ov_direct["channels"]["youtube_direct"]["channel_title"] == "MasBim Channel"
+

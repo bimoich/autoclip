@@ -1,6 +1,6 @@
 import { t } from '../i18n'
 import { useTranslation } from 'react-i18next'
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import {
   Layout,
   Typography,
@@ -45,7 +45,11 @@ function subscribeBackendRestart(onRestart: () => void) {
 export default function HomePage() {
   useTranslation()
   const navigate = useNavigate()
-  const { projects, setProjects, deleteProject, loading, setLoading } = useProjectStore()
+  const projects = useProjectStore(state => state.projects)
+  const setProjects = useProjectStore(state => state.setProjects)
+  const deleteProject = useProjectStore(state => state.deleteProject)
+  const loading = useProjectStore(state => state.loading)
+  const setLoading = useProjectStore(state => state.setLoading)
   const [statusFilter, setStatusFilter] = useState<string>('all')
   // null until the model document has loaded; true blocks import until the first AI service is saved.
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null)
@@ -68,7 +72,11 @@ export default function HomePage() {
   // 使用项目轮询Hook
   const { refreshNow } = useProjectPolling({
     onProjectsUpdate: (updatedProjects) => {
-      setProjects(updatedProjects || [])
+      const next = updatedProjects || []
+      const prev = useProjectStore.getState().projects
+      if (JSON.stringify(prev) !== JSON.stringify(next)) {
+        setProjects(next)
+      }
       setLoading(false)
     },
     enabled: true,
@@ -206,9 +214,9 @@ export default function HomePage() {
     navigate(`/project/${project.id}`)
   }
 
-  const pendingImports = projects.filter(needsImportConfirmation)
+  const pendingImports = useMemo(() => projects.filter(needsImportConfirmation), [projects])
   const [resumingId, setResumingId] = useState<string>('')
-  const filteredProjects = (projects || [])
+  const filteredProjects = useMemo(() => (projects || [])
     .filter(p => !needsImportConfirmation(p))
     .filter(project => {
       const matchesStatus = !statusFilter || statusFilter === 'all' || project.status === statusFilter || (statusFilter === 'error' && project.status === 'failed')
@@ -217,10 +225,10 @@ export default function HomePage() {
     .sort((a, b) => {
       // 按创建时间倒序排列，最新的在前面
       return new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    })
-  const interruptedProjects = filteredProjects.filter(
+    }), [projects, statusFilter])
+  const interruptedProjects = useMemo(() => filteredProjects.filter(
     p => (p.status === 'failed' || p.status === 'error') && p.error_code === 'service_restarted',
-  )
+  ), [filteredProjects])
   const showProjectListLoading = shouldShowProjectListLoading(loading, projects.length)
   const resumeInterrupted = async (project: Project) => {
     if (resumingId) return

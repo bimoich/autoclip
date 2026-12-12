@@ -30,7 +30,9 @@ const ProjectDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>()
   const navigate = useNavigate()
   const workbenchOn = useFlag('studio_workbench_v2') === true
-  const { currentProject, setCurrentProject, upsertProject } = useProjectStore()
+  const currentProject = useProjectStore(state => state.currentProject)
+  const setCurrentProject = useProjectStore(state => state.setCurrentProject)
+  const upsertProject = useProjectStore(state => state.upsertProject)
 
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

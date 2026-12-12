@@ -3,7 +3,7 @@ import type { BilibiliPartition } from './bilibiliApi'
 import type { PlatformResult, UploadPostProfile } from './uploadPostApi'
 
 export type ConnectorMode = 'direct' | 'overseas_gateway' | 'local_launcher'
-export type GatewayId = 'bilibili' | 'bluesky' | 'zernio' | 'upload_post' | 'local_launcher'
+export type GatewayId = 'bilibili' | 'bluesky' | 'youtube_direct' | 'zernio' | 'upload_post' | 'local_launcher'
 
 export interface PlatformConnectorCard {
   platform: string
@@ -23,6 +23,18 @@ export interface ZernioAccount {
   display_name: string
   active: boolean
   needs_reconnect: boolean
+}
+
+export interface YouTubeDirectChannel {
+  channel_id: string
+  channel_title: string
+}
+
+export interface YouTubeDirectDailyQuota {
+  date: string
+  count: number
+  limit: number
+  remaining: number
 }
 
 export interface ConnectorsOverview {
@@ -45,6 +57,19 @@ export interface ConnectorsOverview {
       handle: string
       did: string
       pds_url: string
+    }
+    youtube_direct?: {
+      configured: boolean
+      has_oauth_client?: boolean
+      source: string
+      client_id_masked?: string
+      client_secret_masked?: string
+      channel_id: string
+      channel_title: string
+      channels: YouTubeDirectChannel[]
+      daily_quota?: YouTubeDirectDailyQuota
+      needs_reconnect?: boolean
+      error?: string | null
     }
     zernio: {
       configured: boolean
@@ -97,6 +122,24 @@ export interface BlueskyPublishJobView {
   stage?: string
   request_id?: string
   url?: string
+  warning?: string
+  error?: string
+  results?: PlatformResult[]
+}
+
+export interface YouTubeDirectPublishJobView {
+  job_id: string
+  provider?: string
+  status: 'queued' | 'running' | 'completed' | 'failed'
+  stage?: string
+  progress?: number
+  bytes_uploaded?: number
+  total_bytes?: number
+  request_id?: string
+  video_id?: string
+  url?: string
+  channel_id?: string
+  channel_title?: string
   warning?: string
   error?: string
   results?: PlatformResult[]
@@ -202,4 +245,87 @@ export const connectorsApi = {
 
   blueskyJob: (jobId: string): Promise<BlueskyPublishJobView> =>
     api.get(`/publish/bluesky/jobs/${encodeURIComponent(jobId)}`) as unknown as Promise<BlueskyPublishJobView>,
+
+  saveYouTubeDirectConfig: (body: {
+    client_id?: string
+    client_secret?: string
+    active_channel_id?: string
+  }): Promise<{
+    ok: boolean
+    configured: boolean
+    has_oauth_client?: boolean
+    source: string
+    channel_id: string
+    channel_title: string
+    channels: YouTubeDirectChannel[]
+    daily_quota?: YouTubeDirectDailyQuota
+    note?: string | null
+  }> => api.put('/publish/youtube-direct/config', body) as unknown as Promise<{
+    ok: boolean
+    configured: boolean
+    has_oauth_client?: boolean
+    source: string
+    channel_id: string
+    channel_title: string
+    channels: YouTubeDirectChannel[]
+    daily_quota?: YouTubeDirectDailyQuota
+    note?: string | null
+  }>,
+
+  clearYouTubeDirectConfig: (channelId?: string): Promise<{ ok: boolean; configured: boolean }> =>
+    api.delete('/publish/youtube-direct/config', {
+      params: channelId ? { channel_id: channelId } : undefined,
+    }) as unknown as Promise<{ ok: boolean; configured: boolean }>,
+
+  startYouTubeDirectAuth: (body?: { client_id?: string; client_secret?: string }): Promise<{
+    ok: boolean
+    session_id: string
+    auth_url: string
+    redirect_uri: string
+    expires_in: number
+  }> => api.post('/publish/youtube-direct/auth/start', body || {}) as unknown as Promise<{
+    ok: boolean
+    session_id: string
+    auth_url: string
+    redirect_uri: string
+    expires_in: number
+  }>,
+
+  pollYouTubeDirectAuth: (sessionId: string): Promise<{
+    ok: boolean
+    session_id: string
+    status: 'pending' | 'completed' | 'failed' | 'expired'
+    channel_id: string
+    channel_title: string
+    error?: string | null
+  }> => api.get(`/publish/youtube-direct/auth/${encodeURIComponent(sessionId)}`) as unknown as Promise<{
+    ok: boolean
+    session_id: string
+    status: 'pending' | 'completed' | 'failed' | 'expired'
+    channel_id: string
+    channel_title: string
+    error?: string | null
+  }>,
+
+  startYouTubeDirect: (
+    projectId: string,
+    clipId: string,
+    body: {
+      platforms?: string[]
+      preset?: string
+      output_variant_id?: string
+      title?: string
+      description?: string
+      subtitles?: boolean
+      title_card?: boolean
+      scheduled_date?: string
+      timezone?: string
+      visibility?: 'private' | 'public' | 'unlisted'
+      extra?: Record<string, unknown>
+    },
+  ): Promise<{ ok: boolean; job_id: string; status: string }> =>
+    api.post(`/publish/youtube-direct/${encodeURIComponent(projectId)}/clips/${encodeURIComponent(clipId)}`, body) as unknown as Promise<{ ok: boolean; job_id: string; status: string }>,
+
+  youtubeDirectJob: (jobId: string): Promise<YouTubeDirectPublishJobView> =>
+    api.get(`/publish/youtube-direct/jobs/${encodeURIComponent(jobId)}`) as unknown as Promise<YouTubeDirectPublishJobView>,
 }

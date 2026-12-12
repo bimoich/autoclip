@@ -19,6 +19,7 @@ export function startWorkflowObserver(): () => void {
   let busy = false
   const poll = async () => {
     if (stopped || busy || !isAnalyticsEnabled()) return
+    if (typeof document !== 'undefined' && document.hidden) return
     busy = true
     const generation = workflow.generation()
     try {
@@ -71,5 +72,17 @@ export function startWorkflowObserver(): () => void {
   }
   void poll()
   const timer = window.setInterval(() => { void poll() }, 15000)
-  return () => { stopped = true; window.clearInterval(timer) }
+  const onVisibilityChange = () => {
+    if (typeof document !== 'undefined' && !document.hidden) void poll()
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange)
+  }
+  return () => {
+    stopped = true
+    window.clearInterval(timer)
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+    }
+  }
 }

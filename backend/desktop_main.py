@@ -140,7 +140,18 @@ class DesktopServiceManager:
         try:
             server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             server_socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            server_socket.bind((self.config.host, 0))
+            from backend.core.remote_auth import get_remote_port, is_remote_access_enabled
+            if is_remote_access_enabled():
+                desired_port = get_remote_port(self.config.port or 8000)
+                try:
+                    server_socket.bind((self.config.host, desired_port))
+                except OSError as bind_err:
+                    self.logger.warning(
+                        f"远程访问固定端口 {desired_port} 已被占用，回退到自动分配端口: {bind_err}"
+                    )
+                    server_socket.bind((self.config.host, 0))
+            else:
+                server_socket.bind((self.config.host, 0))
             server_socket.listen(128)
             self.actual_port = server_socket.getsockname()[1]
 

@@ -37,6 +37,9 @@ export const useProjectPolling = ({
     
     const poll = async () => {
       try {
+        if (typeof document !== 'undefined' && document.hidden) {
+          return
+        }
         // 实时获取isDragging状态
         const currentIsDragging = useProjectStore.getState().isDragging
         
@@ -109,7 +112,19 @@ export const useProjectPolling = ({
       stopPolling()
     }
 
+    const onVisibilityChange = () => {
+      if (enabled && typeof document !== 'undefined' && !document.hidden) {
+        void refreshNow().catch(() => undefined)
+      }
+    }
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibilityChange)
+    }
+
     return () => {
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibilityChange)
+      }
       stopPolling()
     }
   }, [enabled, interval])

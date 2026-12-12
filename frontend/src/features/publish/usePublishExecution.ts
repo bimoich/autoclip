@@ -4,7 +4,7 @@ import { workflow } from '../../analytics/observer'
 import { t } from '../../i18n'
 import { projectApi } from '../../services/api'
 import { bilibiliApi, type BilibiliJobView } from '../../publish/bilibiliApi'
-import { connectorsApi, type BlueskyPublishJobView, type ZernioPublishJobView } from '../../publish/connectorsApi'
+import { connectorsApi, type BlueskyPublishJobView, type YouTubeDirectPublishJobView, type ZernioPublishJobView } from '../../publish/connectorsApi'
 import { buildSchedule, privateExtra, readApiDetail, renderPreset, type PublishVisibility } from '../../publish/uploadPost'
 import { uploadPostApi, type PlatformResult, type PublishJobView } from '../../publish/uploadPostApi'
 import { type PublishPhase, type SettledOutcome, type Track, settleJob, sleep } from './publishHelpers'
@@ -19,6 +19,8 @@ interface UsePublishExecutionOptions {
   targetConfirmed: boolean
   selected: string[]
   bskyConfigured: boolean
+  ytDirectConfigured?: boolean
+  ytChannelId?: string
   zernioPlatforms: string[]
   user: string
   visibility: PublishVisibility
@@ -43,6 +45,8 @@ export function usePublishExecution({
   targetConfirmed,
   selected,
   bskyConfigured,
+  ytDirectConfigured = false,
+  ytChannelId = '',
   zernioPlatforms,
   user,
   visibility,
@@ -97,7 +101,7 @@ export function usePublishExecution({
       const unresolved = Array.from(activeTracksRef.current.values())
       let pollErr: string | null = null
       for (const track of unresolved) {
-        let job: PublishJobView | BilibiliJobView | ZernioPublishJobView | BlueskyPublishJobView
+        let job: PublishJobView | BilibiliJobView | ZernioPublishJobView | BlueskyPublishJobView | YouTubeDirectPublishJobView
         try {
           job = track.kind === 'upload-post'
             ? await uploadPostApi.job(track.jobId)
@@ -105,7 +109,9 @@ export function usePublishExecution({
               ? await connectorsApi.zernioJob(track.jobId)
               : track.kind === 'bluesky'
                 ? await connectorsApi.blueskyJob(track.jobId)
-                : await bilibiliApi.job(track.jobId)
+                : track.kind === 'youtube-direct'
+                  ? await connectorsApi.youtubeDirectJob(track.jobId)
+                  : await bilibiliApi.job(track.jobId)
         } catch (err) {
           if (runId.current !== session) return
           pollErr = readApiDetail(err, t('发布失败'))
@@ -205,12 +211,18 @@ export function usePublishExecution({
     }
     const sendBili = selected.includes('bilibili')
     const sendBskyDirect = selected.includes('bluesky') && bskyConfigured
-    const remaining = selected.filter((item) => item !== 'bilibili' && !(item === 'bluesky' && sendBskyDirect))
+    const sendYouTubeDirect = selected.includes('youtube') && ytDirectConfigured
+    const remaining = selected.filter(
+      (item) =>
+        item !== 'bilibili'
+        && !(item === 'bluesky' && sendBskyDirect)
+        && !(item === 'youtube' && sendYouTubeDirect),
+    )
     const zernioSet = new Set(zernioPlatforms)
     const zernioTargets = remaining.filter((item) => zernioSet.has(item))
     const upTargets = remaining.filter((item) => !zernioSet.has(item))
 
-    if (!sendBili && !sendBskyDirect && !zernioTargets.length && !upTargets.length) {
+    if (!sendBili && !sendBskyDirect && !sendYouTubeDirect && !zernioTargets.length && !upTargets.length) {
       setError(t('至少选一个平台'))
       return
     }
@@ -295,6 +307,28 @@ export function usePublishExecution({
       } catch (err) {
         if (runId.current !== session) return
         recordStartFailure(upTargets, err)
+      }
+    }
+    if (sendYouTubeDirect && runId.current === session) {
+      try {
+        const started = await connectorsApi.startYouTubeDirect(projectId, clipId, {
+          platforms: ['youtube'],
+          preset: renderPreset(['youtube']),
+          output_variant_id: variantTarget.uploadPost,
+          title: title.trim() || undefined,
+          description: description.trim() || undefined,
+          subtitles,
+          title_card: titleCard,
+          scheduled_date: schedule.scheduled_date,
+          timezone: schedule.timezone,
+          visibility,
+          extra: ytChannelId ? { youtube_channel_id: ytChannelId } : {},
+        })
+        if (runId.current !== session) return
+        activeTracksRef.current.set('youtube-direct', { kind: 'youtube-direct', jobId: started.job_id, later })
+      } catch (err) {
+        if (runId.current !== session) return
+        recordStartFailure(['youtube'], err)
       }
     }
     if (sendBskyDirect && runId.current === session) {

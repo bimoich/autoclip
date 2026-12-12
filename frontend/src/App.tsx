@@ -16,6 +16,7 @@ import { UpdateProvider } from './desktop/UpdatePrompt'
 import { ToastHost } from './ui/ToastHost'
 import { trackPageview } from './analytics/posthog'
 import { startWorkflowObserver } from './analytics/observer'
+import { useScrollRestoration } from './hooks/useScrollRestoration'
 
 const ProjectDetailPage = lazy(() => import('./pages/ProjectDetailPage'))
 const PublishClipPage = lazy(() => import('./pages/PublishClipPage'))
@@ -56,6 +57,7 @@ function App() {
   console.log('🎬 App组件已加载');
   const location = useLocation()
   usePageviewTracking()
+  useScrollRestoration()
   useEffect(() => startWorkflowObserver(), [])
   useEffect(() => startKeyGuideWatch(), [])
   const inStudioWorkbench = /^\/project\/[^/]+\/studio(\/[^/]+)?$/.test(location.pathname) && !new URLSearchParams(location.search).get('publish')

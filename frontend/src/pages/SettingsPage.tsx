@@ -26,6 +26,7 @@ import { useTheme } from '../context/ThemeContext'
 import { Btn, Icon, Row, Section, Segmented } from '../ui'
 import FlagOverrides, { flagOverridesVisible } from '../features/settings/FlagOverrides'
 import ObsSettings from '../features/settings/ObsSettings'
+import RemoteAccessSettings from '../features/settings/RemoteAccessSettings'
 import ImportPreferenceSettings from '../features/settings/ImportPreferenceSettings'
 import LabsSettings from '../features/settings/LabsSettings'
 
@@ -384,6 +385,7 @@ const AppSection: React.FC<{ analyticsOn: boolean; onAnalyticsChange: (on: boole
         </div>
       </div>
       <div style={{ marginTop: 'var(--ac-space-3xl)' }}>
+        <RemoteAccessSettings />
         {desktop && <ObsSettings />}
         <ImportPreferenceSettings />
         {flagOverridesVisible() && <FlagOverrides />}

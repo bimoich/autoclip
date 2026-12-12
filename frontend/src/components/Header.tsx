@@ -12,12 +12,22 @@ import { useKeepAwakeHeld } from '../features/studio/KeepAwakeGuard'
 
 const { Header: AntHeader } = Layout
 
+function resolveHeaderBack(pathname: string): { to: string; label: string } | null {
+  if (pathname === '/' || pathname === '') return null
+  const weekMatch = pathname.match(/^\/project\/([^/]+)\/publish\/week\/?$/)
+  if (weekMatch) return { to: `/project/${weekMatch[1]}/publish`, label: t('发布') }
+  const publishMatch = pathname.match(/^\/project\/([^/]+)\/publish(?:\/[^/]+)?\/?$/)
+  if (publishMatch) return { to: `/project/${publishMatch[1]}`, label: t('项目') }
+  return { to: '/', label: t('项目') }
+}
+
 // Calm Premium header — see DESIGN.md
 const Header: React.FC = () => {
   useTranslation()
   const navigate = useNavigate()
   const location = useLocation()
   const isSettings = location.pathname === '/settings'
+  const headerBack = resolveHeaderBack(location.pathname)
   const { theme, toggleTheme } = useTheme()
   const appUpdate = useAppUpdate()
   const updatePending = appUpdate.phase === 'downloading' || appUpdate.phase === 'ready' || appUpdate.phase === 'failed' || appUpdate.phase === 'restarting'
@@ -41,21 +51,36 @@ const Header: React.FC = () => {
         borderBottom: '1px solid var(--ac-line-2)',
       }}
     >
-      {/* Wordmark — serif, italic "Clip" */}
-      <div
-        style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
-        onClick={() => navigate('/')}
-      >
-        <span
-          style={{
-            fontFamily: 'var(--ac-font-serif)',
-            fontSize: '26px',
-            color: 'var(--ac-ink)',
-            letterSpacing: '0.3px',
-          }}
+      {/* Left side: Wordmark + sticky back button on sub-pages */}
+      <div className="ac-header-left">
+        <div
+          style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
+          onClick={() => navigate('/')}
         >
-          Auto<em style={{ fontStyle: 'italic' }}>Clip</em>
-        </span>
+          <span
+            style={{
+              fontFamily: 'var(--ac-font-serif)',
+              fontSize: '26px',
+              color: 'var(--ac-ink)',
+              letterSpacing: '0.3px',
+            }}
+          >
+            Auto<em style={{ fontStyle: 'italic' }}>Clip</em>
+          </span>
+        </div>
+        {headerBack && (
+          <>
+            <span className="ac-header-divider" aria-hidden="true" />
+            <button
+              type="button"
+              className="ac-back ac-header-back"
+              onClick={() => navigate(headerBack.to)}
+            >
+              <Icon.Back />
+              <span>{headerBack.label}</span>
+            </button>
+          </>
+        )}
       </div>
 
       {/* Right side */}
