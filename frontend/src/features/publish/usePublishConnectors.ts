@@ -3,6 +3,7 @@ import { t } from '../../i18n'
 import { bilibiliApi, DEFAULT_BILIBILI_PARTITIONS, type BilibiliPartition } from '../../publish/bilibiliApi'
 import { connectorsApi, onConnectorsChanged, type ConnectorsOverview, type YouTubeDirectChannel } from '../../publish/connectorsApi'
 import { nextSelectedPlatforms, resolveOverviewChannels } from '../../publish/connectorMeta'
+import { FALLBACK_CAPABILITIES, normalizePlatformKey } from '../../publish/publishCapabilities'
 import type { AuthDialogTarget } from '../../publish/PlatformConnectors'
 import { defaultPlatforms, platformLabel, publishDestinations, readApiDetail } from '../../publish/uploadPost'
 import { uploadPostApi, type UploadPostProfile } from '../../publish/uploadPostApi'
@@ -188,9 +189,17 @@ export function usePublishConnectors({
     }
   }
 
+  const removePlatforms = useCallback((toRemove: string[]) => {
+    const blocked = new Set(toRemove.map(normalizePlatformKey))
+    setSelected((cur) => cur.filter((p) => !blocked.has(normalizePlatformKey(p))))
+  }, [])
+
+  const capabilities = overview?.capabilities || FALLBACK_CAPABILITIES
+
   return {
     loading,
     overview,
+    capabilities,
     configured,
     biliConfigured,
     bskyConfigured,
@@ -212,6 +221,7 @@ export function usePublishConnectors({
     reconnect,
     chooseUser,
     toggle,
+    removePlatforms,
     handleAuthorized,
   }
 }

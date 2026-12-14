@@ -27,7 +27,9 @@ const Header: React.FC = () => {
   const navigate = useNavigate()
   const location = useLocation()
   const isSettings = location.pathname === '/settings'
-  const headerBack = resolveHeaderBack(location.pathname)
+  const isCalendar = location.pathname === '/calendar'
+  const isProjects = !isSettings && !isCalendar
+  const headerBack = isCalendar ? null : resolveHeaderBack(location.pathname)
   const { theme, toggleTheme } = useTheme()
   const appUpdate = useAppUpdate()
   const updatePending = appUpdate.phase === 'downloading' || appUpdate.phase === 'ready' || appUpdate.phase === 'failed' || appUpdate.phase === 'restarting'
@@ -51,7 +53,7 @@ const Header: React.FC = () => {
         borderBottom: '1px solid var(--ac-line-2)',
       }}
     >
-      {/* Left side: Wordmark + sticky back button on sub-pages */}
+      {/* Left side: Wordmark + sticky back button on sub-pages or primary nav on top-level pages */}
       <div className="ac-header-left">
         <div
           style={{ display: 'flex', alignItems: 'center', cursor: 'pointer' }}
@@ -69,7 +71,7 @@ const Header: React.FC = () => {
             Auto<em style={{ fontStyle: 'italic' }}>Clip</em>
           </span>
         </div>
-        {headerBack && (
+        {headerBack ? (
           <>
             <span className="ac-header-divider" aria-hidden="true" />
             <button
@@ -81,6 +83,57 @@ const Header: React.FC = () => {
               <span>{headerBack.label}</span>
             </button>
           </>
+        ) : (
+          <nav
+            aria-label="Primary"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+              background: 'var(--ac-sel, #EFEDE9)',
+              padding: '3px',
+              borderRadius: '10px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => navigate('/')}
+              aria-current={isProjects ? 'page' : undefined}
+              style={{
+                border: 0,
+                background: isProjects ? 'var(--ac-card)' : 'transparent',
+                color: isProjects ? 'var(--ac-ink)' : 'var(--ac-sub)',
+                boxShadow: isProjects ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
+                fontSize: '13px',
+                fontWeight: 500,
+                padding: '6px 14px',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                transition: 'all 140ms ease',
+              }}
+            >
+              {t('项目')}
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/calendar')}
+              aria-current={isCalendar ? 'page' : undefined}
+              style={{
+                border: 0,
+                background: isCalendar ? 'var(--ac-card)' : 'transparent',
+                color: isCalendar ? 'var(--ac-ink)' : 'var(--ac-sub)',
+                boxShadow: isCalendar ? '0 1px 2px rgba(0, 0, 0, 0.06)' : 'none',
+                fontSize: '13px',
+                fontWeight: 500,
+                padding: '6px 14px',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                transition: 'all 140ms ease',
+              }}
+            >
+              {t('publish.calendar.title')}
+            </button>
+          </nav>
         )}
       </div>
 
