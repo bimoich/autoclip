@@ -115,10 +115,12 @@ class LocalOriginGuard:
         cross_site_write = scope["type"] == "http" and method not in SAFE_METHODS
         if origin and (cross_site_write or scope["type"] == "websocket"):
             forwarded_host = _header(scope, b"x-forwarded-host")
+            origin_hostname = (urlsplit(origin).hostname or "").lower()
             trusted = (
                 origin in self.origins
                 or is_same_origin(origin, host)
                 or is_same_origin(origin, forwarded_host)
+                or (bool(origin_hostname) and origin_hostname not in LOCAL_HOSTNAMES and is_host_allowed(origin_hostname))
             )
             if not trusted:
                 await self._reject(scope, receive, send, "origin_not_allowed")

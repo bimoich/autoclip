@@ -143,25 +143,29 @@ const readRemoteToken = (): string | null => {
   }
 }
 
-const bootstrapRemotePairing = () => {
-  if (typeof window === 'undefined' || !window.location) return
+const bootstrapRemotePairing = (): Promise<void> => {
+  if (typeof window === 'undefined' || !window.location) return Promise.resolve()
   try {
     const params = new URLSearchParams(window.location.search)
-    const token = params.get('token')?.trim()
-    if (!token) return
-    window.localStorage?.setItem(REMOTE_TOKEN_STORAGE_KEY, token)
-    params.delete('token')
-    const nextSearch = params.toString()
-    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
-    window.history?.replaceState?.(window.history.state, '', cleanUrl)
+    const urlToken = params.get('token')?.trim()
+    if (urlToken) {
+      window.localStorage?.setItem(REMOTE_TOKEN_STORAGE_KEY, urlToken)
+      params.delete('token')
+      const nextSearch = params.toString()
+      const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`
+      window.history?.replaceState?.(window.history.state, '', cleanUrl)
+    }
+    const activeToken = urlToken || readRemoteToken()
+    if (!activeToken) return Promise.resolve()
     const base = apiConfigManager.getBaseUrl().replace(/\/$/, '')
-    void axios.post(`${base}/auth/pair`, { token }, { withCredentials: true }).catch(() => undefined)
+    return axios.post(`${base}/auth/pair`, { token: activeToken }, { withCredentials: true }).then(() => undefined).catch(() => undefined)
   } catch {
     // Ignore pairing errors in restricted environments or tests.
+    return Promise.resolve()
   }
 }
 
-bootstrapRemotePairing()
+export const remotePairingReady: Promise<void> = bootstrapRemotePairing()
 
 api.interceptors.request.use(
   async config => {

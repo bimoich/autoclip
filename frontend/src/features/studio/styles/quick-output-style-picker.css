@@ -65,6 +65,8 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .studio-style-picker > legend,
@@ -89,6 +91,8 @@
 
 .studio-style-carousel {
   position: relative;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .studio-style-row {
@@ -100,6 +104,7 @@
   margin: 0 -8px;
   padding: 10px 8px 6px;
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
   scroll-padding-inline: 8px;
   scroll-snap-type: x proximity;
@@ -563,6 +568,12 @@
   .studio-style-picker {
     --style-card: 104px;
     --style-gap: 12px;
+  }
+  .studio-style-nav--prev {
+    left: 4px;
+  }
+  .studio-style-nav--next {
+    right: 4px;
   }
 }
 

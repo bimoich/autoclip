@@ -328,3 +328,34 @@ def test_remote_config_merges_with_local_origin_guard_and_env_overrides(monkeypa
     assert is_remote_access_enabled() is False
     assert get_remote_port() == 9001
     assert get_remote_token() == "env-override-token"
+
+
+def test_local_origin_guard_allows_remote_origin_and_blocks_arbitrary_localhost_port(monkeypatch):
+    monkeypatch.setenv("AUTOCLIP_REMOTE_TOKEN", "secret-token-123")
+    monkeypatch.setenv("AUTOCLIP_ALLOWED_HOSTS", "autoclip.bmolab.web.id")
+
+    client = TestClient(_build_test_app())
+
+    # Reverse proxy rewrites Host to 127.0.0.1:8000 without X-Forwarded-Host,
+    # while Origin is the configured remote host -> POST is allowed.
+    resp_remote = client.post(
+        "/api/v1/auth/pair",
+        json={"token": "secret-token-123"},
+        headers={
+            "Host": "127.0.0.1:8000",
+            "Origin": "https://autoclip.bmolab.web.id",
+        },
+    )
+    assert resp_remote.status_code == 200
+
+    # Untrusted local dev server on another port must still be rejected.
+    resp_evil_local = client.post(
+        "/api/v1/auth/pair",
+        json={"token": "secret-token-123"},
+        headers={
+            "Host": "127.0.0.1:8000",
+            "Origin": "http://localhost:9999",
+        },
+    )
+    assert resp_evil_local.status_code == 403
+    assert resp_evil_local.json()["error_code"] == "origin_not_allowed"
