@@ -6,6 +6,7 @@ import { beginExperience } from '../../analytics/experience'
 import { modelSettingsApi } from './modelSettingsApi'
 import CustomRequestOptions from './CustomRequestOptions'
 import { requestOptionsIssue } from './requestOptions'
+import { isCrossHostUrlChange } from './providerUrl'
 import {
   MODEL_TYPES,
   addManualModel,
@@ -85,7 +86,12 @@ export default function AddCustomProviderDialog({
     setFetched(false)
     setFetchFailed(false)
     setNote('')
-    setDraft(current => ({ ...current, ...patch }))
+    setDraft(current => {
+      const crossHost = patch.base_url !== undefined
+        && patch.api_key === undefined
+        && isCrossHostUrlChange(current.base_url, patch.base_url)
+      return { ...current, ...patch, ...(crossHost ? { api_key: '' } : {}) }
+    })
   }
 
   const fetchModels = async () => {
@@ -103,7 +109,14 @@ export default function AddCustomProviderDialog({
     setNote('')
     const finish = beginExperience('model_discovery', { placement: 'settings_model', provider: 'compatible', trigger: 'manual' })
     try {
-      const result = await modelSettingsApi.fetchList(toConnection({ ...draft, models: draft.models }))
+      const normalizedUrl = normalizedDraftUrl(draft.base_url)
+      let fallbackName = 'custom'
+      try { fallbackName = new URL(normalizedUrl).hostname || 'custom' } catch { fallbackName = 'custom' }
+      const result = await modelSettingsApi.fetchList(toConnection({
+        ...draft,
+        name: draft.name.trim() || fallbackName,
+        models: draft.models,
+      }))
       if (gen !== fetchGen.current) return
       if (result.ok || result.success) {
         const source = 'live'

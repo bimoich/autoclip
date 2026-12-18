@@ -239,6 +239,7 @@ export default function EditingStylePicker({
       cloneSeen={catalog.cloneSeen}
       totalCount={catalog.totalCount}
       syncing={catalog.syncing}
+      importing={catalog.importing}
       remoteCount={remote.length}
       categories={categories}
       activeCategory={activeCategory}
@@ -247,6 +248,7 @@ export default function EditingStylePicker({
         if (catalog.rowRef.current) catalog.rowRef.current.scrollLeft = 0
       }}
       onOpenClone={catalog.openCloneModal}
+      onImportPack={file => void catalog.onImportPack(file)}
       onOpenGallery={() => catalog.setGalleryOpen(true)}
       onSyncCatalog={catalog.onSyncCatalog}
     />

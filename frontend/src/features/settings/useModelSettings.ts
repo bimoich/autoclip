@@ -6,13 +6,13 @@ import { errorText } from '../studio/api'
 import { beginDebouncedEditDiscovery, beginExperience, claimModelSettingsLoad, connectionSignature, shouldReportModelDiscovery, trackProviderValidation, type Placement } from '../../analytics/experience'
 import { trackProviderConnectionSaved, type ProviderSavePlacement } from '../../analytics/events'
 import { telemetryProvider } from '../../analytics/successRateContract'
-import { isTrustedSponsorId } from './sponsorPromoState'
+import { findDynamicProvider, findDynamicProviderByHost, isTrustedSponsorId } from './sponsorPromoState'
 import { PROVIDERS, type ProviderKey } from './providers'
 import { bindingCapability, modelSettingsApi, type Connection, type ModelList, type ModelSettings } from './modelSettingsApi'
 import { applyModelDefaults } from './modelDefaults'
 import { slotTelemetry } from './defaultModelSlots'
 import * as logic from './modelSettingsLogic'
-import { unsavedConnectionIds as computeUnsavedConnectionIds } from './providerCatalogView'
+import { matchedCatalogPreset, unsavedConnectionIds as computeUnsavedConnectionIds } from './providerCatalogView'
 import type { Role, SaveIssue } from './modelSettingsLogic'
 import { passed, telemetryHost, validationCopy, VISION_HINT_KEY, type ValidationResult } from './providerAccess'
 import {
@@ -104,6 +104,7 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
 
   const discover = async (connection: Connection, refresh = false, trigger: 'load' | 'edit' | 'provider_change' | 'manual' = 'manual') => {
     if (connection._request_scope_conflict || (connection.provider === 'compatible' && !connection.base_url)) return
+    if (trigger === 'edit' && connection._host_changed_key_cleared) return
     const reported = discoveryProperties(connection, trigger)
     const finish: (outcome: 'completed' | 'failed' | 'blocked', extra?: Record<string, unknown>, error?: unknown) => void =
       shouldReportModelDiscovery(trigger, connectionSignature(settingsRef.current), loadedSignature.current)
@@ -157,7 +158,13 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
   const signature = connectionSignature(settings)
   useEffect(() => {
     if (!settings) return
-    const timer = window.setTimeout(() => settingsRef.current?.connections.forEach(c => { void discover(c, false, 'edit') }), 650)
+    settings.connections.forEach(c => {
+      if (c._host_changed_key_cleared) versions.current[c.id] = (versions.current[c.id] || 0) + 1
+    })
+    const timer = window.setTimeout(() => settingsRef.current?.connections.forEach(c => {
+      if (c._host_changed_key_cleared) return
+      void discover(c, false, 'edit')
+    }), 650)
     return () => window.clearTimeout(timer)
   }, [signature])
 
@@ -288,13 +295,25 @@ export function useModelSettings(placement: Placement = 'settings_model', requir
           || (connection.base_url || '') !== (prev.base_url || '')
         if (!changed) continue
         const rawProvider = (connection.provider || '').trim().toLowerCase()
+        const catalogId = (connection.catalog_provider_id || '').trim().toLowerCase()
         const preset = rawProvider in PROVIDERS ? PROVIDERS[rawProvider as ProviderKey] : undefined
-        const isSponsor = Boolean(isTrustedSponsorId(rawProvider) || preset?.sponsor)
+        const host = telemetryHost(connection.base_url)
+        const dynamicMatch = findDynamicProvider(catalogId || rawProvider) || findDynamicProviderByHost(connection.base_url)
+        const matchedPreset = !dynamicMatch ? matchedCatalogPreset(connection) : undefined
+        const hostBuiltinSponsor = matchedPreset && (matchedPreset.sponsor || isTrustedSponsorId(matchedPreset.id))
+          ? matchedPreset.id
+          : undefined
+        const sponsorId = dynamicMatch?.id
+          || (isTrustedSponsorId(catalogId) ? catalogId : undefined)
+          || (isTrustedSponsorId(rawProvider) || preset?.sponsor ? rawProvider : undefined)
+          || hostBuiltinSponsor
+        const isSponsor = Boolean(sponsorId)
         trackProviderConnectionSaved({
           provider: connection.provider,
           is_sponsor: isSponsor,
+          ...(sponsorId ? { sponsor_id: sponsorId } : {}),
           placement: savePlacement,
-          base_url_host: telemetryHost(connection.base_url),
+          base_url_host: host,
         })
       }
       const pendingEdits = editVersion.current !== savedEditVersion

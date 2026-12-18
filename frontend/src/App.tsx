@@ -19,6 +19,7 @@ import { startWorkflowObserver } from './analytics/observer'
 import { useScrollRestoration } from './hooks/useScrollRestoration'
 
 const ProjectDetailPage = lazy(() => import('./pages/ProjectDetailPage'))
+const StylesLibraryPage = lazy(() => import('./pages/StylesLibraryPage'))
 const PublishClipPage = lazy(() => import('./pages/PublishClipPage'))
 const PublishCalendarPage = lazy(() => import('./pages/PublishCalendarPage'))
 const PublishListPage = lazy(() => import('./pages/PublishListPage'))
@@ -79,6 +80,7 @@ function App() {
             <div key={location.pathname} className="ac-route-stage">
               <Routes>
                 <Route path="/" element={<HomePage />} />
+                <Route path="/styles" element={<StylesLibraryPage />} />
                 <Route path="/import/:id" element={<ImportReview />} />
                 <Route path="/project/:id/studio" element={<StudioEditor />} />
                 <Route path="/project/:id/studio/:draftId" element={<StudioEditor />} />

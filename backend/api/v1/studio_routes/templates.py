@@ -1,5 +1,6 @@
 """Studio template catalog, recommendation, and AI style cloning routes."""
 
+import asyncio
 import uuid
 from urllib.parse import urlparse
 
@@ -68,8 +69,8 @@ def sync_templates(force: bool = True, locale: str | None = None):
 
 @router.post("/templates/import")
 async def import_template_archive(archive: UploadFile = File(...)):
-    """Install a local .zip template pack into the user template directory."""
-    from backend.services.studio.templates import catalog
+    """Install a local .autoclip-style.zip style pack or .zip template pack into the user template directory."""
+    from backend.services.studio.templates import catalog, style_pack
 
     try:
         blob = await archive.read(catalog.MAX_ARCHIVE_BYTES + 1)
@@ -77,15 +78,21 @@ async def import_template_archive(archive: UploadFile = File(...)):
         await archive.close()
     if not blob:
         raise HTTPException(422, "请上传有效的模板 ZIP 文件")
+    filename_lower = (archive.filename or "").lower()
+    is_pack = filename_lower.endswith(style_pack.STYLE_PACK_EXTENSION) or style_pack.is_style_pack_archive(blob)
     try:
-        installed = catalog.install_from_archive(blob, source_url="local-upload")
+        if is_pack:
+            installed = style_pack.import_style_pack(blob, source_url="style-pack-upload")
+        else:
+            installed = catalog.install_from_archive(blob, source_url="local-upload")
     except catalog.TemplateCatalogLockedError as error:
         raise HTTPException(409, {"detail": str(error), "error_code": "file_locked"}) from None
-    except catalog.TemplateCatalogError as error:
+    except (catalog.TemplateCatalogError, style_pack.StylePackError) as error:
         raise HTTPException(422, str(error)) from None
     return {
         "installed": installed.spec.id,
         "version": installed.spec.effective_meta().package_version,
+        "format": style_pack.STYLE_PACK_FORMAT if is_pack else "template-archive",
         **catalog.list_template_items(include_remote=True),
     }
 
@@ -110,6 +117,14 @@ async def start_template_clone(
     from backend.services.studio.templates import cloner
 
     mode = depth_mode if depth_mode in ("auto", "on", "off") else "auto"
+    ref_url = reference_url.strip()
+    if ref_url:
+        from backend.services.studio.templates.cloner_parts.media_and_vision import validate_public_reference_url
+
+        try:
+            ref_url = await asyncio.to_thread(validate_public_reference_url, ref_url)
+        except UserFacingError as error:
+            raise HTTPException(422, str(error)) from None
     ref_path = None
     prev_path = None
     if file is not None:
@@ -128,11 +143,11 @@ async def start_template_clone(
             pdir.mkdir(parents=True, exist_ok=True)
             prev_path = pdir / "preview_src.mp4"
             prev_path.write_bytes(praw)
-    if not reference_url.strip() and ref_path is None and not prompt_hint.strip():
+    if not ref_url and ref_path is None and not prompt_hint.strip():
         raise HTTPException(422, "请粘贴参考视频链接、上传本地视频或输入风格描述")
     try:
         return cloner.start_clone_job(
-            reference_url=reference_url.strip(),
+            reference_url=ref_url,
             reference_file=ref_path,
             preview_file=prev_path,
             prompt_hint=prompt_hint.strip(),
@@ -239,6 +254,22 @@ def export_template(template_id: str):
     try:
         filename, payload = cloner.export_template_zip(template_id)
     except UserFacingError as error:
+        raise HTTPException(404, str(error)) from None
+    return Response(
+        content=payload,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/templates/{template_id}/export-pack")
+def export_style_pack(template_id: str):
+    """Export a cloned StyleDocument v2 template as a portable .autoclip-style.zip pack."""
+    from backend.services.studio.templates import style_pack
+
+    try:
+        filename, payload = style_pack.export_style_pack(template_id)
+    except style_pack.StylePackError as error:
         raise HTTPException(404, str(error)) from None
     return Response(
         content=payload,

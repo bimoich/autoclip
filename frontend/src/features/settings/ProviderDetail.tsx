@@ -259,7 +259,9 @@ export default function ProviderDetail({
             {(kind === 'legacy' || kind === 'compatible') && connection && (
               <ProviderFields
                 connection={connection}
+                catalogPreset={preset}
                 hideProvider
+                hideValidationError
                 placement="settings_model"
                 keyHint={persisted ? m.keyHints[persisted.id] : undefined}
                 onChoose={target => {
@@ -274,7 +276,9 @@ export default function ProviderDetail({
             {needsEndpoint && connection && (
               <ProviderFields
                 connection={connection}
+                catalogPreset={preset}
                 hideProvider
+                hideValidationError
                 placement="settings_model"
                 keyHint={persisted ? m.keyHints[persisted.id] : undefined}
                 onChoose={target => {

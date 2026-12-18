@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getLocale } from '../../i18n'
 import { buildApiUrl, isApiReady, waitForApiReady } from '../../utils/apiConfig'
 import { HTML_TEMPLATE_CHOICES } from './editingStyle'
@@ -70,6 +70,8 @@ const BUILTIN_DEFAULTS: TemplateCatalogItem[] = HTML_TEMPLATE_CHOICES.map((id, i
 
 let currentItems: TemplateCatalogItem[] = BUILTIN_DEFAULTS
 let loadedOnce = false
+let catalogSettled = false
+let silentSyncedOnce = false
 let inflight: Promise<TemplateCatalogItem[]> | null = null
 const listeners = new Set<() => void>()
 
@@ -126,8 +128,24 @@ export async function fetchTemplateCatalog(force = false): Promise<TemplateCatal
       const res = await fetch(buildApiUrl(`/studio/templates?locale=${locale}`))
       if (!res.ok) return currentItems
       const data = await res.json() as TemplateCatalogResponse
-      return applyResponse(data)
+      const applied = applyResponse(data)
+      // Silently fetch remote 65-template catalog once on startup if only built-ins are cached.
+      if (!silentSyncedOnce && applied.every(item => item.source === 'builtin')) {
+        silentSyncedOnce = true
+        void syncTemplateCatalog()
+          .catch(() => undefined)
+          .finally(() => {
+            catalogSettled = true
+            emit()
+          })
+      } else {
+        catalogSettled = true
+        emit()
+      }
+      return applied
     } catch {
+      catalogSettled = true
+      emit()
       return currentItems
     } finally {
       inflight = null
@@ -342,9 +360,41 @@ export function exportTemplateUrl(templateId: string): string {
   return buildApiUrl(`/studio/templates/${encodeURIComponent(templateId)}/export`)
 }
 
+export function exportStylePackUrl(templateId: string): string {
+  return buildApiUrl(`/studio/templates/${encodeURIComponent(templateId)}/export-pack`)
+}
+
+export async function importTemplateArchive(
+  file: File,
+): Promise<{ installed: string; version?: string; format?: string; templates: TemplateCatalogItem[] }> {
+  await ensureApi()
+  const body = new FormData()
+  body.append('archive', file, file.name)
+  const res = await fetch(buildApiUrl('/studio/templates/import'), {
+    method: 'POST',
+    body,
+  })
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}))
+    const msg = typeof detail?.detail === 'string'
+      ? detail.detail
+      : (detail?.detail?.detail || 'import failed')
+    throw new Error(msg)
+  }
+  const data = await res.json() as TemplateCatalogResponse & { installed: string; version?: string; format?: string }
+  return {
+    installed: data.installed,
+    version: data.version,
+    format: data.format,
+    templates: applyResponse(data),
+  }
+}
+
 export function resetTemplateCatalogForTests(): void {
   currentItems = BUILTIN_DEFAULTS
   loadedOnce = false
+  catalogSettled = false
+  silentSyncedOnce = false
   inflight = null
   emit()
 }
@@ -353,11 +403,16 @@ export function useTemplateCatalog(): {
   items: TemplateCatalogItem[]
   installed: TemplateCatalogItem[]
   remote: TemplateCatalogItem[]
+  loaded: boolean
 } {
   const [items, setItems] = useState<TemplateCatalogItem[]>(() => currentItems)
+  const [loaded, setLoaded] = useState<boolean>(() => catalogSettled)
 
   useEffect(() => {
-    const onChange = () => setItems(currentItems)
+    const onChange = () => {
+      setItems(currentItems)
+      setLoaded(catalogSettled)
+    }
     listeners.add(onChange)
     if (typeof fetch === 'function') {
       void fetchTemplateCatalog()
@@ -365,9 +420,8 @@ export function useTemplateCatalog(): {
     return () => { listeners.delete(onChange) }
   }, [])
 
-  return {
-    items,
-    installed: items.filter(item => item.installed),
-    remote: items.filter(item => !item.installed),
-  }
+  const installed = useMemo(() => items.filter(item => item.installed), [items])
+  const remote = useMemo(() => items.filter(item => !item.installed), [items])
+
+  return { items, installed, remote, loaded }
 }

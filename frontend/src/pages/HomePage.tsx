@@ -1,4 +1,4 @@
-import { t } from '../i18n'
+import { getLocale, t } from '../i18n'
 import { useTranslation } from 'react-i18next'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import {
@@ -30,6 +30,17 @@ import { apiConfigManager } from '../utils/apiConfig'
 import FailureHint from '../features/diagnostics/FailureHint'
 import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
 import { shouldShowProjectListLoading } from './projectListLoading'
+import HomeStyleCurtainWall from '../features/home/HomeStyleCurtainWall'
+import ReleaseCinemaCurtain from '../features/home/ReleaseCinemaCurtain'
+import { acknowledgeWhatsNew, evaluateWhatsNew, type WhatsNewState } from '../features/home/whatsNew'
+import TemplateCloneModal from '../features/studio/TemplateCloneModal'
+import { chosenTemplate } from '../features/studio/editingStyle'
+import { resolveTemplateDisplayName } from '../features/studio/editingStyleCatalogUtils'
+import { posterForTemplate } from '../features/studio/editingStyleMedia'
+import { importTemplateArchive, resolveTemplateAssetUrl, useTemplateCatalog } from '../features/studio/templateCatalogClient'
+import { readRememberedTemplate, writeRememberedTemplate } from '../features/studio/templateMemory'
+import { useFlag } from '../analytics/flags'
+import { getAppVersion } from '../desktop/updater'
 
 const { Content } = Layout
 const { Title, Text } = Typography
@@ -54,8 +65,27 @@ export default function HomePage() {
   // null until the model document has loaded; true blocks import until the first AI service is saved.
   const [setupNeeded, setSetupNeeded] = useState<boolean | null>(null)
   const [setupRequest, setSetupRequest] = useState(0)
+  const [cloneOpen, setCloneOpen] = useState(false)
+  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(() => readRememberedTemplate())
+  const clonerEnabled = useFlag('studio_template_cloner_v1') === true
+  const templatesOn = useFlag('pkg_templates_v1') === true
+  const [whatsNew, setWhatsNew] = useState<WhatsNewState>({ show: false, currentVersion: '', previousVersion: null })
   const [exampleBusy, setExampleBusy] = useState(false)
   const [aiSettings, setAiSettings] = useState<ModelSettings | null>(null)
+  const locale = getLocale()
+  const { items: allTemplates } = useTemplateCatalog()
+  const activeTemplateId = chosenTemplate(selectedTemplate ?? undefined)
+  const selectedStyleMeta = useMemo(() => {
+    if (!templatesOn || !allTemplates.length) return null
+    const match = allTemplates.find(item => item.id === activeTemplateId) || allTemplates[0]
+    if (!match) return null
+    return {
+      id: match.id,
+      name: resolveTemplateDisplayName(match, locale, match.id),
+      poster: posterForTemplate(match.id, match),
+      previewUrl: resolveTemplateAssetUrl(match.preview_mp4_url || match.preview_webm_url),
+    }
+  }, [templatesOn, allTemplates, activeTemplateId, locale])
   const importArea = useRef<HTMLDivElement>(null)
   const chooseAnotherVideo = () => {
     importArea.current?.scrollIntoView({ block: 'start' })
@@ -140,6 +170,54 @@ export default function HomePage() {
     modelSettingsApi.get().then(value => { if (live) setAiSettings(value) }).catch(() => { if (live) setAiSettings(null) })
     return () => { live = false }
   }, [])
+
+  useEffect(() => {
+    let live = true
+    const previewRequested = typeof window !== 'undefined' && (
+      new URLSearchParams(window.location.search).get('previewWhatsNew') === '1'
+      || new URLSearchParams(window.location.hash.split('?')[1] || '').get('previewWhatsNew') === '1'
+    )
+    getAppVersion()
+      .then(version => {
+        if (!live) return
+        if (previewRequested) {
+          setWhatsNew({ show: true, currentVersion: version || '1.7.9', previousVersion: '1.7.8' })
+          return
+        }
+        setWhatsNew(evaluateWhatsNew(version))
+      })
+      .catch(() => {
+        if (live && previewRequested) {
+          setWhatsNew({ show: true, currentVersion: '1.7.9', previousVersion: '1.7.8' })
+        }
+      })
+    return () => { live = false }
+  }, [])
+
+  const dismissWhatsNew = () => {
+    acknowledgeWhatsNew(whatsNew.currentVersion)
+    setWhatsNew(prev => ({ ...prev, show: false }))
+  }
+
+  const selectHomeTemplate = (id: string) => {
+    writeRememberedTemplate(id)
+    setSelectedTemplate(id)
+  }
+
+  const handleStylePackDrop = async (event: React.DragEvent<HTMLDivElement>) => {
+    const files = Array.from(event.dataTransfer?.files || [])
+    const pack = files.find(f => /\.autoclip-style(\.zip)?$/i.test(f.name))
+    if (!pack) return
+    event.preventDefault()
+    event.stopPropagation()
+    try {
+      const res = await importTemplateArchive(pack)
+      if (res.installed) selectHomeTemplate(res.installed)
+      acToast.success(t('style_share.imported_toast', { id: res.installed }))
+    } catch (err) {
+      acToast.error(err instanceof Error && err.message ? err.message : t('editing_style.install_failed'))
+    }
+  }
 
   const replacement = recommendTimelineReplacement(aiSettings)
 
@@ -246,16 +324,62 @@ export default function HomePage() {
     }
   }
 
+  const weeklyCompletedCount = (projects || []).filter(p => {
+    if (p.status !== 'completed') return false
+    const ts = new Date(p.created_at).getTime()
+    return Number.isFinite(ts) && (Date.now() - ts) <= 7 * 24 * 60 * 60 * 1000
+  }).length
+
   return (
     <Layout style={{
       minHeight: '100vh',
       background: 'var(--ac-bg)'
     }}>
       <Content className="ac-home-content" style={{ padding: '28px 56px 56px', position: 'relative' }}>
-        <div style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative' }}>
+        <div
+          style={{ maxWidth: '1200px', margin: '0 auto', position: 'relative' }}
+          onDragOver={event => {
+            if (Array.from(event.dataTransfer?.items || []).some(i => i.kind === 'file')) {
+              event.preventDefault()
+            }
+          }}
+          onDrop={event => void handleStylePackDrop(event)}
+        >
           {liveFailure && <FailureHint active project={liveFailure} />}
           <FirstRunSetup onStatus={setSetupNeeded} openRequest={setupRequest} />
-          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} /></div>
+          {setupNeeded === false && weeklyCompletedCount > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>
+              <span className="ac-home-weekly-pill" data-testid="home-weekly-pill">
+                <span className="ac-home-weekly-dot" aria-hidden="true" />
+                {t('home_wall.weekly_pill', { count: weeklyCompletedCount })}
+              </span>
+            </div>
+          )}
+          {setupNeeded === false && whatsNew.show && (
+            <ReleaseCinemaCurtain
+              version={whatsNew.currentVersion}
+              onStartCreating={dismissWhatsNew}
+              onDismiss={dismissWhatsNew}
+            />
+          )}
+          <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} onOpenStyles={templatesOn ? () => navigate('/styles') : undefined} /></div>
+          {setupNeeded === false && templatesOn && (
+            <HomeStyleCurtainWall
+              selectedId={selectedTemplate ?? undefined}
+              onSelect={selectHomeTemplate}
+              onOpenClone={() => setCloneOpen(true)}
+              onOpenAllStyles={() => navigate('/styles')}
+              clonerEnabled={clonerEnabled}
+            />
+          )}
+          <TemplateCloneModal
+            open={cloneOpen}
+            onClose={() => setCloneOpen(false)}
+            onSaved={id => {
+              setCloneOpen(false)
+              selectHomeTemplate(id)
+            }}
+          />
           {pendingImports.length>0&&<div className="studio-import-resume"><b>{t('未完成的导入')}</b>{pendingImports.map(p=><button key={p.id} className="studio-link" onClick={()=>navigate(`/import/${p.id}`)}>{p.name} · {t('继续导入确认')}</button>)}</div>}
           {interruptedProjects.length>0&&<div className="studio-import-resume" role="status" data-testid="interrupted-projects-resume"><b>{t('上次重启中断的制作')}</b>{interruptedProjects.slice(0, 3).map(p=><button key={p.id} type="button" className="studio-link" disabled={!!resumingId} onClick={()=>void resumeInterrupted(p)}>{p.name} · {resumingId === p.id ? t('正在恢复…') : t('继续制作')}</button>)}</div>}
 

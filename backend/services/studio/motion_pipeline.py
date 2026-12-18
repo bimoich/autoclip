@@ -364,7 +364,11 @@ def _render_kit_layer_ffv1(
     layer: str,
 ) -> Path:
     """Capture transparent ac-motion-kit layer for [win_start, win_end] with state-hash dedup."""
-    from playwright.sync_api import sync_playwright
+    from backend.core.optional_deps import safe_import_optional
+
+    sync_playwright = safe_import_optional("playwright.sync_api", attr="sync_playwright", reason="motion_kit_render")
+    if sync_playwright is None:
+        raise RuntimeError("playwright is unavailable for motion kit rendering")
 
     kit_dir = _shared_kit_dir()
     css_text = (kit_dir / 'ac-motion-kit.css').read_text(encoding='utf-8')
@@ -404,14 +408,11 @@ def _render_kit_layer_ffv1(
             browser = p.chromium.launch(headless=True)
         except Exception:
             browser = p.chromium.launch(headless=True, channel='chrome')
+        from backend.services.studio.chromium_sandbox import install_sync_sandbox
+
         page = browser.new_page(viewport={'width': W, 'height': H}, device_scale_factor=1)
-        # Hard-block all external network egress (Zero-JS / zero-SSRF sandbox guarantee)
-        page.route(
-            '**/*',
-            lambda route: route.continue_()
-            if route.request.url.startswith(('file://', 'data:', 'about:'))
-            else route.abort(),
-        )
+        # Hard-block all external network egress and out-of-root file:// reads
+        install_sync_sandbox(page, [work_dir, html_path.parent])
         page.goto(html_path.resolve().as_uri(), wait_until='load')
         page.evaluate('() => document.fonts.ready')
 

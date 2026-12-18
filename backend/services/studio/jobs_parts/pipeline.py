@@ -557,12 +557,40 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                         try:
                             subtitle_clips = _j.run_content(project_id, video)
                         except Exception as error:
+                            from backend.services.studio.jobs_parts.recovery_policy import (
+                                _salvage_srt_local_quick_cut_drafts,
+                                _should_rescue_subtitle_analyze_with_local_quick_cut,
+                            )
+                            if _should_rescue_subtitle_analyze_with_local_quick_cut(error):
+                                source_duration = float(intelligence._probe(video).get('duration') or 0)
+                                rescued = _salvage_srt_local_quick_cut_drafts(
+                                    project_id,
+                                    video,
+                                    prefs,
+                                    plan,
+                                    source_duration,
+                                    reason=f'production_{getattr(error, "code", None) or "timeline_empty"}',
+                                )
+                                if rescued:
+                                    degrade_reason = plan.get('degrade_reason') or 'subtitle_local_quick_cut_fallback'
+                                    plan['degrade_reason'] = degrade_reason
+
+                                    def _save_subtitle_rescue(data, drafts=rescued, reason=degrade_reason):
+                                        _add_confirmed_drafts(data, drafts)
+                                        if isinstance(data.get('plan'), dict) and not data['plan'].get('degrade_reason'):
+                                            data['plan']['degrade_reason'] = reason
+
+                                    _j.store.change(project_id, _save_subtitle_rescue)
+                                    _j.mark_project(project_id, 'processing')
+                                    result_count += len(rescued)
+                                    succeeded_goals.append(goal)
+                                    continue
                             subtitle_error = error
                             raise
                     if goal == 'content':
                         drafts = []
+                        source_duration = float(intelligence._probe(video).get('duration') or 0)
                         if subtitle_clips:
-                            source_duration = float(intelligence._probe(video).get('duration') or 0)
                             drafts = _j._drafts_from_content_clips(
                                 project_id,
                                 subtitle_clips,
@@ -572,12 +600,33 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                                 origin='subtitle-content',
                                 include_score=False,
                             )
-                            if drafts:
-                                _j.store.change(project_id, lambda data, drafts=drafts: _add_confirmed_drafts(data, drafts))
                         has_timed_clips = any(
                             isinstance(c, dict) and c.get('start_time') and c.get('end_time')
                             for c in (subtitle_clips or ())
                         )
+                        source_window = (plan.get('overrides') or {}).get('source_window')
+                        has_explicit_window = isinstance(source_window, dict) and source_window.get('end') is not None
+                        if not drafts and has_timed_clips and not has_explicit_window:
+                            from backend.services.studio.jobs_parts.recovery_policy import (
+                                _salvage_srt_local_quick_cut_drafts,
+                            )
+                            drafts = _salvage_srt_local_quick_cut_drafts(
+                                project_id,
+                                video,
+                                prefs,
+                                plan,
+                                source_duration,
+                                reason='production_empty_drafts',
+                            )
+                        if drafts:
+                            degrade_reason = plan.get('degrade_reason')
+
+                            def _save_content_drafts(data, drafts=drafts, reason=degrade_reason):
+                                _add_confirmed_drafts(data, drafts)
+                                if reason and isinstance(data.get('plan'), dict) and not data['plan'].get('degrade_reason'):
+                                    data['plan']['degrade_reason'] = reason
+
+                            _j.store.change(project_id, _save_content_drafts)
                         if not drafts and has_timed_clips:
                             raise ContentPipelineFailure('ANALYZE', '没有提取到可用片段，请重试或调整片段范围。', code='timeline_empty')
                     if goal == 'highlight':
@@ -674,10 +723,36 @@ def _produce_selected(project_id, plan, *, restore_source=None):
                             if any(isinstance(c, dict) and c.get('fallback_origin') == 'local_quick_cut' for c in (subtitle_clips or ())):
                                 for d in drafts:
                                     d['fallback_origin'] = 'local_quick_cut'
-                            _j.store.change(project_id, lambda data, drafts=drafts: _add_confirmed_drafts(data, drafts))
+                            plan['degrade_reason'] = plan.get('degrade_reason') or 'visual_production_subtitle_fallback'
+
+                            def _save_visual_sub_fallback(data, drafts=drafts, reason=plan['degrade_reason']):
+                                _add_confirmed_drafts(data, drafts)
+                                if isinstance(data.get('plan'), dict) and not data['plan'].get('degrade_reason'):
+                                    data['plan']['degrade_reason'] = reason
+
+                            _j.store.change(project_id, _save_visual_sub_fallback)
                             result_count += len(drafts)
                             succeeded_goals.append(goal)
                             continue
+                        from backend.services.studio.jobs_parts.recovery_policy import (
+                            _build_visual_local_quick_cut_drafts,
+                            _should_rescue_visual_with_local_quick_cut,
+                        )
+                        if _should_rescue_visual_with_local_quick_cut(error):
+                            rescued = _build_visual_local_quick_cut_drafts(project_id, video, prefs, plan)
+                            if rescued:
+                                degrade_reason = plan.get('degrade_reason') or 'visual_local_quick_cut_fallback'
+                                plan['degrade_reason'] = degrade_reason
+
+                                def _save_visual_lqc(data, drafts=rescued, reason=degrade_reason):
+                                    _add_confirmed_drafts(data, drafts)
+                                    if isinstance(data.get('plan'), dict) and not data['plan'].get('degrade_reason'):
+                                        data['plan']['degrade_reason'] = reason
+
+                                _j.store.change(project_id, _save_visual_lqc)
+                                result_count += len(rescued)
+                                succeeded_goals.append(goal)
+                                continue
                         # Both visual goals share one attempt, including its failure.
                         # A second paid scan requires a new explicit user confirmation.
                         visual_error = error
