@@ -24,6 +24,7 @@ import html
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -839,6 +840,85 @@ class YouTubePublishRequest:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+_HASHTAG_LINE_RE = re.compile(r"^(?:#\S+(?:\s+#\S+)*)$")
+_SOURCE_LINE_RE = re.compile(r"^(?:sumber|source)\s*[:：]\s*(.*)$", re.IGNORECASE)
+
+
+def _load_project_source_meta(project_id: str) -> tuple[str, str]:
+    """Best-effort lookup of (source_title, source_url) from the Project table."""
+    try:
+        from backend.core.database import SessionLocal
+        from backend.models.project import Project
+
+        db = SessionLocal()
+        try:
+            proj = db.query(Project).filter(Project.id == project_id).first()
+            if not proj:
+                return "", ""
+            source_url = str(getattr(proj, "source_url", "") or "").strip()
+            source_title = str(getattr(proj, "name", "") or "").strip()
+            return source_title, source_url
+        finally:
+            db.close()
+    except Exception:  # noqa: BLE001
+        return "", ""
+
+
+def format_youtube_description(
+    description: str | None,
+    *,
+    tags: list[str] | None = None,
+    source_title: str | None = None,
+    source_url: str | None = None,
+) -> str:
+    """Format YouTube description as: body, blank line, Sumber + URL, blank line, #hashtags."""
+    raw = (description or "").replace("\r\n", "\n").strip()
+    lines = raw.split("\n") if raw else []
+
+    # Extract trailing pure-hashtag lines so hashtags always sit at the bottom.
+    hashtag_lines: list[str] = []
+    while lines:
+        last = lines[-1].strip()
+        if not last:
+            lines.pop()
+            continue
+        if _HASHTAG_LINE_RE.match(last):
+            hashtag_lines.insert(0, last)
+            lines.pop()
+            continue
+        break
+
+    if not hashtag_lines and tags:
+        clean_tags = [re.sub(r"^#+", "", str(t).strip()) for t in tags if str(t).strip()]
+        if clean_tags:
+            hashtag_lines.append(" ".join(f"#{t}" for t in clean_tags))
+
+    body = "\n".join(lines).strip()
+    clean_url = (source_url or "").strip()
+    clean_title = (source_title or "").strip()
+
+    source_block = ""
+    if clean_url and clean_url not in body:
+        # If body already ends with a "Sumber: ..." / "Source: ..." line without a URL,
+        # reuse its title (if any) and replace it with the formatted Sumber + URL block.
+        body_lines = body.split("\n") if body else []
+        while body_lines and not body_lines[-1].strip():
+            body_lines.pop()
+        if body_lines:
+            match = _SOURCE_LINE_RE.match(body_lines[-1].strip())
+            if match:
+                existing_title = match.group(1).strip()
+                if existing_title and not clean_title:
+                    clean_title = existing_title
+                body_lines.pop()
+                body = "\n".join(body_lines).strip()
+        source_block = f"Sumber: {clean_title}\n{clean_url}" if clean_title else f"Sumber:\n{clean_url}"
+
+    hashtag_block = "\n".join(hashtag_lines).strip()
+    parts = [p for p in (body, source_block, hashtag_block) if p]
+    return "\n\n".join(parts)[:YOUTUBE_DESCRIPTION_LIMIT]
+
+
 def build_video_metadata(
     *,
     title: str,
@@ -1179,6 +1259,14 @@ def upload_video(
         }) or ""
     if description is None:
         description = str(clip.get("description") or "")
+
+    source_title, source_url = _load_project_source_meta(req.project_id)
+    description = format_youtube_description(
+        description,
+        tags=post.get("tags") if isinstance(post.get("tags"), list) else None,
+        source_title=source_title,
+        source_url=source_url,
+    )
 
     title = (
         req.title
