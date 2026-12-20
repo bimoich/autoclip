@@ -236,6 +236,7 @@ class Packaging(BaseModel):
     numbers: list[PackagingNumber] = Field(default_factory=list, max_length=6)
     gloss: list[PackagingGloss] = Field(default_factory=list, max_length=6)
     auto_emoji: bool = False
+    narrative_beats: dict | None = Field(default=None, exclude_if=lambda value: value is None)
 
     @model_validator(mode='after')
     def short_title_lines(self):
@@ -333,8 +334,12 @@ class Draft(BaseModel):
     @field_validator('html_template')
     @classmethod
     def valid_draft_template(cls, value: str | None) -> str | None:
+        from backend.services.studio.templates import catalog
+        from backend.services.studio.templates.spec import is_valid_template_slug
+
         if value is not None and not template_registry.is_valid_style(value):
-            raise ValueError(f'不支持的剪辑风格: {value}')
+            if not (is_valid_template_slug(value) and catalog.get_remote_entry(value) is not None):
+                raise ValueError(f'不支持的剪辑风格: {value}')
         return value
 
     @model_validator(mode='after')
@@ -574,11 +579,24 @@ class ImportOptions(BaseModel):
             return [_coerce_language(item, allow_source=True) for item in value]
         return value
 
-    @field_validator('html_template', 'recommended_template')
+    @field_validator('html_template')
     @classmethod
     def valid_import_template(cls, value: str | None) -> str | None:
+        from backend.services.studio.templates import catalog
+        from backend.services.studio.templates.spec import is_valid_template_slug
+
         if value is not None and not template_registry.is_valid_style(value):
-            raise ValueError(f'不支持的剪辑风格: {value}')
+            if not (is_valid_template_slug(value) and catalog.get_remote_entry(value) is not None):
+                raise ValueError(f'不支持的剪辑风格: {value}')
+        return value
+
+    @field_validator('recommended_template')
+    @classmethod
+    def valid_recommended_template(cls, value: str | None) -> str | None:
+        from backend.services.studio.templates.spec import is_valid_template_slug
+
+        if value is not None and value != 'classic' and not is_valid_template_slug(value):
+            raise ValueError(f'不支持的推荐风格: {value}')
         return value
 
     @model_validator(mode='after')

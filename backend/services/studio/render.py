@@ -30,6 +30,11 @@ from backend.services.studio import audio, title_art
 from backend.services.studio.intelligence import text_json, validate_scenes
 from backend.services.studio.models import Draft, Scene
 from backend.services.studio.render_parts.encoder import _encode_draft
+from backend.services.studio.render_parts.hook_safety import (
+    format_plain_hook,
+    plain_hook_fontsize,
+    should_skip_duplicate_hook,
+)
 from backend.services.studio.render_parts.packaging_prep import (
     _apply_cue_translation,
     _cue_number,
@@ -72,8 +77,8 @@ _SUBTITLE_TRANSLATION_PROMPT = (
     '只返回 {"title":"...","cues":[{"n":1,"text":"..."}]}。'
 )
 _VALID_MOTION_SKINS = ('kinetic_frameless', 'warm_paper_collage', 'swiss_editorial')
-_MIN_RENDER_DISK_BYTES = 256 * 1024 * 1024
-_MAX_RENDER_DISK_BYTES = 1024 * 1024 * 1024
+_MIN_RENDER_DISK_BYTES = 2 * 1024 * 1024 * 1024
+_MAX_RENDER_DISK_BYTES = 4 * 1024 * 1024 * 1024
 _RENDER_BYTES_PER_SEC = 2 * 1024 * 1024
 _DISK_FULL_TOKENS = (
     'no space left on device',

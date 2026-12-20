@@ -9,7 +9,7 @@ import { useTheme } from '../context/ThemeContext'
 import { UpdateToast, useAppUpdate } from '../desktop/UpdatePrompt'
 import { Icon } from '../ui'
 import { useKeepAwakeHeld } from '../features/studio/KeepAwakeGuard'
-import { useTemplateCatalog } from '../features/studio/templateCatalogClient'
+import { shouldShowStylesNavCount, useTemplateCatalog } from '../features/studio/templateCatalogClient'
 import './Header.css'
 
 const { Header: AntHeader } = Layout
@@ -33,7 +33,8 @@ const Header: React.FC = () => {
   const isStyles = location.pathname === '/styles'
   const isProjects = !isSettings && !isCalendar && !isStyles
   const headerBack = (isCalendar || isStyles) ? null : resolveHeaderBack(location.pathname)
-  const { items: styleCatalogItems } = useTemplateCatalog()
+  const { items: styleCatalogItems, loaded: styleCatalogLoaded } = useTemplateCatalog()
+  const showStyleNavCount = shouldShowStylesNavCount(styleCatalogItems, styleCatalogLoaded)
   const { theme, toggleTheme } = useTheme()
   const appUpdate = useAppUpdate()
   const updatePending = appUpdate.phase === 'downloading' || appUpdate.phase === 'ready' || appUpdate.phase === 'failed' || appUpdate.phase === 'restarting'
@@ -82,7 +83,7 @@ const Header: React.FC = () => {
           data-testid="nav-styles-tab"
         >
           <span>{t('styles_lib.nav_title')}</span>
-          {styleCatalogItems.length > 0 && (
+          {showStyleNavCount && (
             <span className="ac-header-nav-count" data-testid="nav-styles-count">
               {styleCatalogItems.length}
             </span>

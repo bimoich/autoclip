@@ -16,7 +16,7 @@ import TemplatePicker, { templateImportFields, type HtmlTemplateChoice } from '.
 import { OutputCaptionsSwitch } from '../settings/OutputCaptionsSetting'
 import { OutputBrandingSwitch } from '../settings/OutputBrandingSetting'
 import StyleProbeLine from './StyleProbeLine'
-import { readStyle } from './editingStyleSession'
+import { beginStyleRecommendation, readStyle } from './editingStyleSession'
 import { defaultImportOptions, FIRST_WINDOW_END_SEC, ImportOptions } from './types'
 import ImportPreferences from './ImportPreferences'
 import { detectBilingualSrtText } from './bilingualSrt'
@@ -209,7 +209,7 @@ export type SelectedStyleMeta = {
   previewUrl?: string | null
 }
 
-export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0, selectedStyleMeta = null, onOpenStyles }: {
+export default function CreativeImport({ onImported, blocked = false, onBlocked, onExample, exampleBusy = false, externalTemplate = null, onTemplateChange, openStyleRequest = 0, selectedStyleMeta = null, onOpenStyles, onLocalPreviewFile, localPreviewBusy = false }: {
   onImported: () => Promise<void>
   blocked?: boolean
   onBlocked?: () => void
@@ -220,6 +220,8 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   openStyleRequest?: number
   selectedStyleMeta?: SelectedStyleMeta | null
   onOpenStyles?: () => void
+  onLocalPreviewFile?: (file: File) => void
+  localPreviewBusy?: boolean
 }) {
   useTranslation()
   const navigate = useNavigate()
@@ -290,6 +292,34 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [platforms, setPlatforms] = useState<string[]>(restored?.platforms || initialPlatforms.current.platforms)
   const autoEditFlag = useFlag('studio_auto_edit_v1') === true
   const oneClickLauncher = useFlag('studio_one_click_launcher_v1') === true
+
+  // Keep V2 template recommendation warm whenever templates are enabled, even when the legacy
+  // EditingStylePicker dialog is not mounted (Home liquid-glass curtain wall + /styles flow).
+  useEffect(() => {
+    if (!templatesOn) return
+    const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
+    const portrait = !explicitNonPortrait && (
+      options.aspect === 'portrait'
+      || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform))
+    )
+    if (!portrait) return
+    const trimmedUrl = url.trim()
+    const key = effectiveSource === 'file'
+      ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : 'home:default')
+      : (trimmedUrl ? `url:${trimmedUrl}` : 'home:default')
+    const delay = key.startsWith('url:') ? 400 : 0
+    const handle = window.setTimeout(() => {
+      if (typeof beginStyleRecommendation !== 'function' || typeof studioApi?.recommendTemplate !== 'function') return
+      beginStyleRecommendation(
+        key,
+        signal => studioApi.recommendTemplate(
+          { url: effectiveSource === 'link' && trimmedUrl ? trimmedUrl : undefined, file: effectiveSource === 'file' ? file : null },
+          signal,
+        ),
+      )
+    }, delay)
+    return () => window.clearTimeout(handle)
+  }, [templatesOn, options.aspect, platforms, effectiveSource, file, url])
   const [workflowMode, setWorkflowMode] = useState<'clip' | 'auto_edit'>(restored?.workflowMode || 'clip')
   const [motionSkin, setMotionSkin] = useState<'kinetic_frameless' | 'warm_paper_collage' | 'swiss_editorial'>(restored?.motionSkin || 'kinetic_frameless')
   const [preferences, setPreferences] = useState(false)
@@ -739,8 +769,9 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       body.append('portrait_style', options.portrait_style || 'auto')
       const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
       const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
-      const styleKey = templatesOn && visualOn && portraitChosen ? (effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : null) : (url.trim() ? `url:${url.trim()}` : null)) : null
-      const recommendation = visualOn && styleKey && readStyle().key === styleKey ? readStyle().result?.template : undefined
+      const styleKey = templatesOn && portraitChosen ? (effectiveSource === 'file' ? (file ? `file:${file.name}:${file.size}:${file.lastModified}` : 'home:default') : (url.trim() ? `url:${url.trim()}` : 'home:default')) : null
+      const styleSnap = readStyle()
+      const recommendation = styleKey && styleSnap.key === styleKey ? styleSnap.result?.template : styleSnap.result?.template
       const templateFields = portraitChosen ? templateImportFields(templatesOn, options.html_template, recommendation) : {}
       if (templateFields.html_template) body.append('html_template', templateFields.html_template)
       if (templateFields.recommended_template) body.append('recommended_template', templateFields.recommended_template)
@@ -881,6 +912,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
   const [remoteQueueRevision, setRemoteQueueRevision] = useState(0)
   const [styleOpen, setStyleOpen] = useState(false)
   const [styleHoverOpen, setStyleHoverOpen] = useState(false)
+  const [styleHoverPinned, setStyleHoverPinned] = useState(false)
   const lastStyleRequest = useRef(openStyleRequest)
   const explicitNonPortrait = options.aspect === 'landscape' || options.aspect === 'original'
   const portraitChosen = !explicitNonPortrait && (options.aspect === 'portrait' || platforms.some(platform => !['bilibili', 'youtube_long', 'original'].includes(platform)))
@@ -945,14 +977,58 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
     setBatchActive(false)
     setRemoteQueueRevision(value => value + 1)
   }
+  const [welcomeDroppedFile, setWelcomeDroppedFile] = useState<File | null>(null)
+  const previewStyleLabel = selectedStyleMeta?.name || styleDisplayName(options.html_template)
+
   if (batchActive && (!blocked || remoteQueueCount > 0)) {
     return <BatchVideoImport onImported={onImported} onClose={closeBatchQueue} />
   }
-  if (blocked) return <><section className="ac-welcome" aria-labelledby="welcome-title">
+  if (blocked) return <><section
+    className="ac-welcome"
+    aria-labelledby="welcome-title"
+    onDragOver={e => {
+      if (onLocalPreviewFile && Array.from(e.dataTransfer?.items || []).some(i => i.kind === 'file')) {
+        e.preventDefault()
+      }
+    }}
+    onDrop={e => {
+      if (!onLocalPreviewFile) return
+      const dropped = Array.from(e.dataTransfer?.files || []).find(f => /\.(mp4|mov|mkv|webm|m4v)$/i.test(f.name))
+      if (!dropped) return
+      e.preventDefault()
+      setWelcomeDroppedFile(dropped)
+    }}
+  >
     <div className="ac-welcome-copy">
       <h1 id="welcome-title">{t('把长视频剪成精彩片段')}</h1>
       <p>{t('导入一段视频或粘贴链接，让 AI 帮你找到值得分享的片段。')}</p>
       <Btn variant="cta" onClick={onBlocked}>{t('剪自己的视频')}</Btn>
+      {welcomeDroppedFile && onLocalPreviewFile ? (
+        <div className="v4-local-preview-card" data-testid="import-blocked-preview-card">
+          <div className="v4-local-preview-card__head">
+            <span className="v4-local-preview-card__title">
+              <span className="v4-local-preview-card__dot" aria-hidden="true" />
+              {t('local_preview.blocked_card_prompt')}
+            </span>
+            <span className="v4-local-preview-card__file" title={welcomeDroppedFile.name}>
+              {welcomeDroppedFile.name}
+            </span>
+          </div>
+          <div className="v4-local-preview-card__actions">
+            <button
+              type="button"
+              className="v4-local-preview-cta"
+              disabled={localPreviewBusy}
+              onClick={() => onLocalPreviewFile(welcomeDroppedFile)}
+            >
+              {t('local_preview.blocked_card_cta', { style: previewStyleLabel })}
+            </button>
+            <button type="button" className="v4-local-preview-secondary" onClick={onBlocked}>
+              {t('local_preview.setup_key_secondary')}
+            </button>
+          </div>
+        </div>
+      ) : null}
     </div>
     <figure className="ac-welcome-sample" aria-labelledby="welcome-sample-title">
       <figcaption>
@@ -969,6 +1045,30 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
       <div className="studio-import-box">
         {replayPicker}
         <ImportSetupCard onExample={onExample} exampleBusy={exampleBusy} keptMaterial={Boolean(url.trim() || file || activeRemote)} />
+        {file && onLocalPreviewFile ? (
+          <div className="v4-local-preview-card" data-testid="import-blocked-preview-card">
+            <div className="v4-local-preview-card__head">
+              <span className="v4-local-preview-card__title">
+                <span className="v4-local-preview-card__dot" aria-hidden="true" />
+                {t('local_preview.blocked_card_prompt')}
+              </span>
+              <span className="v4-local-preview-card__file" title={file.name}>{file.name}</span>
+            </div>
+            <div className="v4-local-preview-card__actions">
+              <button
+                type="button"
+                className="v4-local-preview-cta"
+                disabled={localPreviewBusy}
+                onClick={() => onLocalPreviewFile(file)}
+              >
+                {t('local_preview.blocked_card_cta', { style: previewStyleLabel })}
+              </button>
+              <button type="button" className="v4-local-preview-secondary" onClick={() => navigate('/settings?section=analysis')}>
+                {t('local_preview.setup_key_secondary')}
+              </button>
+            </div>
+          </div>
+        ) : null}
       </div>
     </section>{persistentQueueBanner}</>
   }
@@ -1553,6 +1653,13 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
               onBlur={event => {
                 if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
                   setStyleHoverOpen(false)
+                  setStyleHoverPinned(false)
+                }
+              }}
+              onKeyDown={event => {
+                if (event.key === 'Escape') {
+                  setStyleHoverOpen(false)
+                  setStyleHoverPinned(false)
                 }
               }}
             >
@@ -1560,10 +1667,17 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
                 type="button"
                 className={`ac-launcher-pill${matchedStyleMeta ? ' ac-launcher-pill--style-thumb' : ''}`}
                 data-testid="launcher-style-pill"
-                aria-haspopup={onOpenStyles ? undefined : 'dialog'}
-                aria-expanded={onOpenStyles ? undefined : styleOpen}
+                aria-haspopup={matchedStyleMeta ? undefined : (onOpenStyles ? undefined : 'dialog')}
+                aria-expanded={matchedStyleMeta ? (styleHoverOpen || styleHoverPinned) : (onOpenStyles ? undefined : styleOpen)}
                 disabled={busy}
-                onClick={() => (onOpenStyles ? onOpenStyles() : setStyleOpen(true))}
+                onClick={() => {
+                  if (matchedStyleMeta) {
+                    setStyleHoverPinned(prev => !prev)
+                    return
+                  }
+                  if (onOpenStyles) onOpenStyles()
+                  else setStyleOpen(true)
+                }}
               >
                 {matchedStyleMeta ? (
                   <>
@@ -1583,13 +1697,15 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
                     </span>
                   </>
                 ) : (
-                  <span>{stylePillText}</span>
+                  <>
+                    <span>{stylePillText}</span>
+                    <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
+                  </>
                 )}
-                <span className="ac-launcher-caret" aria-hidden="true"><Icon.ChevronDown size={14} /></span>
               </button>
               {matchedStyleMeta && matchedStyleMeta.poster && (
                 <div
-                  className={`ac-launcher-style-popover${styleHoverOpen ? ' is-open' : ''}`}
+                  className={`ac-launcher-style-popover${(styleHoverOpen || styleHoverPinned) ? ' is-open' : ''}`}
                   data-testid="launcher-style-popover"
                   aria-hidden="true"
                 >
@@ -1600,7 +1716,7 @@ export default function CreativeImport({ onImported, blocked = false, onBlocked,
                       alt=""
                       draggable={false}
                     />
-                    {styleHoverOpen && matchedStyleMeta.previewUrl && (
+                    {(styleHoverOpen || styleHoverPinned) && matchedStyleMeta.previewUrl && (
                       <video
                         className="ac-launcher-style-popover-video"
                         src={matchedStyleMeta.previewUrl}

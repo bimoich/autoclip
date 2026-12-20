@@ -1,6 +1,7 @@
 """Studio template catalog, recommendation, and AI style cloning routes."""
 
 import asyncio
+from pathlib import Path
 import uuid
 from urllib.parse import urlparse
 
@@ -82,18 +83,23 @@ async def import_template_archive(archive: UploadFile = File(...)):
     is_pack = filename_lower.endswith(style_pack.STYLE_PACK_EXTENSION) or style_pack.is_style_pack_archive(blob)
     try:
         if is_pack:
-            installed = style_pack.import_style_pack(blob, source_url="style-pack-upload")
+            installed = await asyncio.to_thread(
+                style_pack.import_style_pack, blob, source_url="style-pack-upload"
+            )
         else:
-            installed = catalog.install_from_archive(blob, source_url="local-upload")
+            installed = await asyncio.to_thread(
+                catalog.install_from_archive, blob, source_url="local-upload"
+            )
     except catalog.TemplateCatalogLockedError as error:
         raise HTTPException(409, {"detail": str(error), "error_code": "file_locked"}) from None
     except (catalog.TemplateCatalogError, style_pack.StylePackError) as error:
         raise HTTPException(422, str(error)) from None
+    catalog_payload = await asyncio.to_thread(catalog.list_template_items, include_remote=True)
     return {
         "installed": installed.spec.id,
         "version": installed.spec.effective_meta().package_version,
         "format": style_pack.STYLE_PACK_FORMAT if is_pack else "template-archive",
-        **catalog.list_template_items(include_remote=True),
+        **catalog_payload,
     }
 
 
@@ -131,22 +137,29 @@ async def start_template_clone(
         raw = await file.read(52 * 1024 * 1024)
         await file.close()
         if raw:
-            tmp_dir = cloner.clone_jobs_root() / f"_upload_{uuid.uuid4().hex[:8]}"
-            tmp_dir.mkdir(parents=True, exist_ok=True)
-            ref_path = tmp_dir / "upload.mp4"
-            ref_path.write_bytes(raw)
+            def _write_ref(data: bytes) -> Path:
+                tmp_dir = cloner.clone_jobs_root() / f"_upload_{uuid.uuid4().hex[:8]}"
+                tmp_dir.mkdir(parents=True, exist_ok=True)
+                target = tmp_dir / "upload.mp4"
+                target.write_bytes(data)
+                return target
+            ref_path = await asyncio.to_thread(_write_ref, raw)
     if preview_file is not None:
         praw = await preview_file.read(52 * 1024 * 1024)
         await preview_file.close()
         if praw:
-            pdir = cloner.clone_jobs_root() / f"_preview_{uuid.uuid4().hex[:8]}"
-            pdir.mkdir(parents=True, exist_ok=True)
-            prev_path = pdir / "preview_src.mp4"
-            prev_path.write_bytes(praw)
+            def _write_prev(data: bytes) -> Path:
+                pdir = cloner.clone_jobs_root() / f"_preview_{uuid.uuid4().hex[:8]}"
+                pdir.mkdir(parents=True, exist_ok=True)
+                target = pdir / "preview_src.mp4"
+                target.write_bytes(data)
+                return target
+            prev_path = await asyncio.to_thread(_write_prev, praw)
     if not ref_url and ref_path is None and not prompt_hint.strip():
         raise HTTPException(422, "请粘贴参考视频链接、上传本地视频或输入风格描述")
     try:
-        return cloner.start_clone_job(
+        return await asyncio.to_thread(
+            cloner.start_clone_job,
             reference_url=ref_url,
             reference_file=ref_path,
             preview_file=prev_path,
@@ -292,6 +305,55 @@ def update_template_vars(template_id: str, body: TemplateVarsUpdateRequest):
         raise HTTPException(404, f"未找到模板: {template_id}")
     merged = user_vars.write_user_vars(loaded.spec, body.vars)
     return {"template_id": template_id, "vars": merged}
+
+
+@router.post("/templates/{template_id}/ensure")
+def ensure_template(template_id: str):
+    """Ensure a template is ready locally (auto-installs from remote catalog if needed)."""
+    from backend.services.studio.templates import catalog, registry
+    from backend.services.studio.templates.spec import is_valid_template_slug
+
+    slug = (template_id or "").strip().lower()
+    if not is_valid_template_slug(slug):
+        raise HTTPException(422, f"无效的模板标识: {template_id}")
+
+    try:
+        existing = registry.get_loaded(slug)
+    except registry.TemplateRegistryError:
+        existing = None
+    if existing is not None:
+        return {
+            "id": existing.spec.id,
+            "status": "ready",
+            "auto_installed": False,
+            "name": {"zh": existing.spec.name.zh, "en": existing.spec.name.en},
+        }
+
+    # Check remote catalog; sync once if the requested slug is not yet cached.
+    remote_entry = catalog.get_remote_entry(slug)
+    if remote_entry is None:
+        try:
+            catalog.sync_catalog(force=False)
+        except catalog.TemplateCatalogError:
+            pass
+        remote_entry = catalog.get_remote_entry(slug)
+
+    if remote_entry is None:
+        raise HTTPException(404, f"未找到模板: {slug}")
+
+    try:
+        installed = catalog.install_remote_template(slug)
+    except catalog.TemplateCatalogLockedError as error:
+        raise HTTPException(409, {"detail": str(error), "error_code": "file_locked"}) from None
+    except catalog.TemplateCatalogError as error:
+        raise HTTPException(422, str(error)) from None
+
+    return {
+        "id": installed.spec.id,
+        "status": "installed",
+        "auto_installed": True,
+        "name": {"zh": installed.spec.name.zh, "en": installed.spec.name.en},
+    }
 
 
 @router.post("/templates/{template_id}/install")

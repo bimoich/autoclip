@@ -9,6 +9,13 @@ from pathlib import Path
 
 from backend.core.failure_codes import UserFacingError
 from backend.services.studio.render_parts.preflight_and_probe import check_remix_duration
+from backend.services.studio.source_health import (
+    disk_full_error,
+    probe_has_video_stream,
+    source_file_missing_or_empty,
+    stderr_indicates_unreadable_source,
+    unreadable_source_error,
+)
 
 
 def _r():
@@ -168,11 +175,27 @@ def _render_tier2_deterministic_fallback(
         raise
     except OSError as os_err:
         if _is_disk_full_error(os_err):
-            raise
+            raise disk_full_error() from None
         r.logger.warning('Render fallback ladder tier=2 failed project=%s reason=%s err=%s', project_id, reason, type(os_err).__name__)
+        if (
+            source_file_missing_or_empty(video)
+            or stderr_indicates_unreadable_source(str(os_err))
+            or stderr_indicates_unreadable_source(getattr(cause, 'stderr', None) or str(cause))
+            or not probe_has_video_stream(video, ffprobe_path=r.get_ffprobe_path())
+        ):
+            raise unreadable_source_error() from None
         raise cause from None
     except Exception as t2_err:  # noqa: BLE001 - preserve original Tier 1 classified error when Tier 2 also fails
+        if _is_disk_full_error(t2_err) or _is_disk_full_error(cause):
+            raise disk_full_error() from None
         r.logger.warning('Render fallback ladder tier=2 failed project=%s reason=%s err=%s', project_id, reason, type(t2_err).__name__)
+        if (
+            source_file_missing_or_empty(video)
+            or stderr_indicates_unreadable_source(getattr(t2_err, 'stderr', None) or str(t2_err))
+            or stderr_indicates_unreadable_source(getattr(cause, 'stderr', None) or str(cause))
+            or not probe_has_video_stream(video, ffprobe_path=r.get_ffprobe_path())
+        ):
+            raise unreadable_source_error() from None
         raise cause from None
 
     elapsed = time.monotonic() - started
@@ -316,7 +339,40 @@ def _encode_draft(
             word_timing_loaded = False
             project_word_timing = None
             from backend.services.studio.packaging_html import HtmlRetry
+            from backend.services.studio.packaging_plan import PackagingPlanResolver
+            from backend.services.studio.motion_spec_v3 import motion_spec_v3_enabled as _motion_v3_enabled
+
+            def _resolve_plan():
+                try:
+                    from backend.services import labs_settings as _labs
+                    am_on = bool(_labs.is_automotion_enabled())
+                except Exception:
+                    am_on = False
+                return PackagingPlanResolver.resolve(
+                    html_template=html_template,
+                    overlay_active=bool(overlay_path),
+                    aspect=getattr(draft, 'aspect', 'portrait'),
+                    subtitles_enabled=bool(getattr(draft, 'subtitles', True)),
+                    motion_v3_enabled=bool(features and _motion_v3_enabled(features)),
+                    automotion_enabled=am_on,
+                    degraded_plain_render=bool(tier2_used),
+                    template_motion_policy=getattr(overlay_spec, 'motion_policy', None) if overlay_spec else None,
+                )
+
+            effective_hook = (
+                ''
+                if (
+                    hook
+                    and draft.subtitles
+                    and entries
+                    and draft.scenes
+                    and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                )
+                else hook
+            )
+            packaging_plan = _resolve_plan()
             while True:
+                packaging_plan = _resolve_plan()
                 parts = []
                 try:
                     for i, scene in enumerate(draft.scenes):
@@ -330,9 +386,8 @@ def _encode_draft(
                         if body:
                             srt.write_text(body, encoding='utf-8')
                         title = folder / 'title.txt'
-                        if hook and i == 0:
-                            import textwrap
-                            title.write_text('\n'.join(textwrap.wrap(hook, width=14)), encoding='utf-8')
+                        if effective_hook and i == 0:
+                            title.write_text(r.format_plain_hook(effective_hook, w, h), encoding='utf-8')
                         spec = {'layout': draft.layout, 'w': w, 'h': h}
                         req = r.ExportRequest(project_id, draft.id, layout=draft.layout)
                         scene_overlay = overlay_path
@@ -419,7 +474,7 @@ def _encode_draft(
                                 back_overlay_index=back_idx, matte_index=matte_idx,
                             )
                             built = (picture + ';' + tail, label)
-                        elif packaged:
+                        elif packaged and packaging_plan.burn_classic_subtitles:
                             from backend.services.studio import packaging_html as _pkg_html, packaging_render
                             if not word_timing_loaded:
                                 project_word_timing = _pkg_html.load_project_word_timing(project_id)
@@ -437,19 +492,24 @@ def _encode_draft(
                             )
                             built = packaging_render.scene_video_graph(draft, scene, i, ass_path, w, h)
                         else:
-                            built = r._build_filter(req, spec, srt if body else None, title if hook and i == 0 and draft.title_style == 'plain' else None, font, draft.subtitle_style)
+                            built = r._build_filter(
+                                req, spec,
+                                srt if (body and packaging_plan.burn_classic_subtitles) else None,
+                                title if effective_hook and i == 0 and draft.title_style == 'plain' else None,
+                                font, draft.subtitle_style,
+                            )
                         clip_path = folder / f'{i}.mkv'
                         artwork = None
                         backdrop = None
                         if scene_overlay:
                             pass
-                        elif hook and i == 0 and draft.title_style in r.title_art.STYLES:
+                        elif effective_hook and i == 0 and draft.title_style in r.title_art.STYLES:
                             artwork = folder / 'title-art.png'
-                            artwork.write_bytes(r.title_art.png_bytes(hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
+                            artwork.write_bytes(r.title_art.png_bytes(effective_hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
                             if draft.title_style == 'frosted':
                                 from backend.services.studio.title_materials import backdrop_png
                                 backdrop = folder / 'backdrop.png'
-                                backdrop.write_bytes(backdrop_png(hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
+                                backdrop.write_bytes(backdrop_png(effective_hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
                         cmd = [r.get_ffmpeg_path(), '-v', 'error', *r.render_limits.input_args(), '-ss', str(scene.start), '-i', str(video)]
                         if scene_overlay:
                             # Overlay is a sparse-VFR ffv1 movie. -noaccurate_seek keeps the hold
@@ -488,7 +548,11 @@ def _encode_draft(
                         graph = None
                         if built:
                             graph, last = built
-                            graph = graph.replace(':reload=0', ':expansion=none:reload=0').replace(':fontsize=42:', f':fontsize={max(18, round(w * .06))}:').replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
+                            graph = (
+                                graph.replace(':reload=0', ':expansion=none:reload=0')
+                                .replace(':fontsize=42:', f':fontsize={r.plain_hook_fontsize(w, h)}:')
+                                .replace(f'[fg]scale={w}:-2[fg2]', f'[fg]scale={w}:{h}:force_original_aspect_ratio=decrease[fg2]')
+                            )
                             if draft.layout == 'crop':
                                 from backend.services.studio.framing import layout_filter
                                 graph = graph.replace(f'[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h}[base]', layout_filter(scene, draft.crop_x, w, h))
@@ -503,8 +567,8 @@ def _encode_draft(
                                 x, y = r.title_art.overlay_motion(draft.title_style, draft.title_motion, h)
                                 graph += f";[1:v]format=rgba[titleart];[{last}][titleart]overlay=x='{x}':y='{y}':enable='lt(t,4)':shortest=1[styled]"
                                 last = 'styled'
-                            elif hook and i == 0 and not scene_overlay and draft.title_style != 'plain':
-                                titles, last = r.template_filters(hook, draft.title_style, w, h, folder, font, last, scene.end - scene.start)
+                            elif effective_hook and i == 0 and not scene_overlay and draft.title_style != 'plain':
+                                titles, last = r.template_filters(effective_hook, draft.title_style, w, h, folder, font, last, scene.end - scene.start)
                                 graph += ';' + ';'.join(titles)
                             cmd += ['-map', f'[{last}]']
                         else:
@@ -704,10 +768,10 @@ def _encode_draft(
                         raise RuntimeError('渲染镜头失败') from None
                     overlay_retried = True
                 except Exception as error:
-                    # A hang, filter error or encode error on the HTML path becomes classic.
-                    # The classic retry, and a deleted project, still fail the export.
+                    # A hang (TimeoutExpired), filter error or encode error on the HTML path becomes classic.
+                    # Once already on classic (or after HTML downgrade), fall into Tier-2 deterministic fallback.
                     if overlay_path is None or overlay_retried:
-                        if isinstance(error, (subprocess.CalledProcessError, RuntimeError)) and not _is_disk_full_error(error):
+                        if isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired, RuntimeError)) and not _is_disk_full_error(error):
                             _render_tier2_deterministic_fallback(
                                 project_id=project_id,
                                 video=video,
@@ -719,7 +783,7 @@ def _encode_draft(
                                 target_fps=target_fps,
                                 keep_audio=keep_audio,
                                 warnings=warnings,
-                                reason='scene_encode_failed',
+                                reason='scene_encode_timeout' if isinstance(error, subprocess.TimeoutExpired) else 'scene_encode_failed',
                                 cause=error,
                             )
                             tier2_used = True
@@ -758,11 +822,11 @@ def _encode_draft(
                 concat_timeout = max(240, sum(durations) * 3)
                 try:
                     r.project_cancellation.run(_concat_cmd(audio_filter), check=True, capture_output=True, timeout=concat_timeout, progress_path=partial)
-                except subprocess.CalledProcessError as concat_err:
-                    if _is_disk_full_error(concat_err):
+                except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as concat_err:
+                    if isinstance(concat_err, subprocess.CalledProcessError) and _is_disk_full_error(concat_err):
                         raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件') from None
                     retried_plain_ok = False
-                    if keep_audio and audio_filter and audio_filter != plain_audio_filter:
+                    if isinstance(concat_err, subprocess.CalledProcessError) and keep_audio and audio_filter and audio_filter != plain_audio_filter:
                         r.logger.warning('Concat loudnorm failed; retrying concat with plain audio resample')
                         try:
                             partial.unlink(missing_ok=True)
@@ -771,9 +835,9 @@ def _encode_draft(
                         try:
                             r.project_cancellation.run(_concat_cmd(plain_audio_filter), check=True, capture_output=True, timeout=concat_timeout, progress_path=partial)
                             retried_plain_ok = True
-                        except subprocess.CalledProcessError as plain_err:
+                        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as plain_err:
                             concat_err = plain_err
-                            if _is_disk_full_error(concat_err):
+                            if isinstance(concat_err, subprocess.CalledProcessError) and _is_disk_full_error(concat_err):
                                 raise OSError(errno.ENOSPC, '磁盘空间不足，无法写入渲染文件') from None
                     if not retried_plain_ok:
                         _render_tier2_deterministic_fallback(
@@ -787,7 +851,7 @@ def _encode_draft(
                             target_fps=target_fps,
                             keep_audio=keep_audio,
                             warnings=warnings,
-                            reason='concat_failed',
+                            reason='concat_timeout' if isinstance(concat_err, subprocess.TimeoutExpired) else 'concat_failed',
                             cause=concat_err,
                         )
                         tier2_used = True
@@ -801,25 +865,35 @@ def _encode_draft(
                 body_seconds = r._decoded_video_seconds(partial, body_fps, sum(durations))
                 if body_seconds < sum(durations) - r._tolerance(body_fps):
                     raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
-            if features:
-                from backend.services.studio.motion_spec_v3 import motion_spec_v3_enabled
-                if motion_spec_v3_enabled(features) and draft.aspect == 'portrait':
-                    from backend.services.studio import motion_pipeline
-                    _workflow_mode, _skin = r._project_motion_prefs(project_id)
-                    motion_entries = entries
-                    if not motion_entries:
-                        try:
-                            motion_entries = r._load_srt_entries(project_id)
-                        except Exception:
-                            motion_entries = []
-                    motion_pipeline.enhance_rendered_clip(
-                        draft=draft,
-                        entries=motion_entries,
-                        rendered_path=partial,
-                        features=features,
-                        html_template=html_template,
-                        preferred_skin=_skin,
-                    )
+            effective_hook = (
+                ''
+                if (
+                    hook
+                    and draft.subtitles
+                    and entries
+                    and draft.scenes
+                    and r.should_skip_duplicate_hook(hook, entries, draft.scenes[0].start)
+                )
+                else hook
+            )
+            packaging_plan = _resolve_plan()
+            if packaging_plan.allow_motion_v3:
+                from backend.services.studio import motion_pipeline
+                _workflow_mode, _skin = r._project_motion_prefs(project_id)
+                motion_entries = entries
+                if not motion_entries:
+                    try:
+                        motion_entries = r._load_srt_entries(project_id)
+                    except Exception:
+                        motion_entries = []
+                motion_pipeline.enhance_rendered_clip(
+                    draft=draft,
+                    entries=motion_entries,
+                    rendered_path=partial,
+                    features=features,
+                    html_template=html_template,
+                    preferred_skin=_skin,
+                )
             if draft.remix_limit_seconds is not None:
                 check_remix_duration(partial, draft.remix_limit_seconds)
             outro_report = {}
@@ -860,7 +934,15 @@ def _encode_draft(
             raise UserFacingError('渲染输出无效，请重新导出', code='frame_extract_failed')
         r.project_cancellation.checkpoint(project_id)
         r._replace_output(ready, output)
-        result = {'title': draft.title, 'duration': duration, 'width': w, 'height': h, 'warnings': warnings, 'outro_applied': outro_applied}
+        result = {
+            'title': draft.title,
+            'duration': duration,
+            'width': w,
+            'height': h,
+            'warnings': warnings,
+            'outro_applied': outro_applied,
+            'packaging_plan': packaging_plan.to_dict(),
+        }
         result['preview_timeline'] = [[scene.start, scene.end, offset] for scene, offset in zip(draft.scenes, offsets)]
         try:
             from backend.services.studio import framing as _framing

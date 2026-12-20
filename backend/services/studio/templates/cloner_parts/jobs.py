@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import errno
 import threading
+import time
 import uuid
 from collections.abc import Callable
 from pathlib import Path
@@ -26,6 +27,7 @@ _CLONE_TO_STUDIO_CODE: dict[str, str] = {
     'vision_failed': 'provider_error',
     'llm_not_configured': 'llm_not_configured',
     'disk_full': 'disk',
+    'disk': 'disk',
     'timeout': 'timeout',
     'download_failed': 'source_blocked',
     'extract_failed': 'frame_extract_failed',
@@ -40,9 +42,23 @@ _SENTRY_SKIP_CLONE_CODES = frozenset({
     'vision_unsupported',
     'llm_not_configured',
     'disk_full',
+    'disk',
     'download_failed',
     'authentication',
     'rate_limited',
+})
+
+_VISUAL_FALLBACK_ELIGIBLE_CODES = frozenset({
+    'vision_failed',
+    'vision_unsupported',
+    'timeout',
+    'rate_limited',
+    'provider_error',
+    'invalid_response',
+    'llm_not_configured',
+    'authentication',
+    'llm_auth_invalid',
+    'insufficient_quota',
 })
 
 
@@ -156,6 +172,7 @@ def start_clone_job(
         'error': None,
         'error_code': None,
         'clone_error_code': None,
+        'extraction_mode': 'copy' if source is not None else 'vision_llm',
         'frames': [],
         'revisions': [],
         'revision': 0,
@@ -199,18 +216,37 @@ def start_clone_job(
             with cl._jobs_lock:
                 state['step'] = 'analyze'
             fit_error = None
+            extraction_mode = 'copy' if source is not None else 'vision_llm'
             if source is not None:
                 doc = source
             else:
-                inferred = cl.infer_blueprint(
-                    frames=frames, reference_video=vid_path, prompt_hint=prompt_hint, depth_mode=depth_mode, vision_caller=vision_caller,
-                )
+                try:
+                    inferred = cl.infer_blueprint(
+                        frames=frames, reference_video=vid_path, prompt_hint=prompt_hint, depth_mode=depth_mode, vision_caller=vision_caller,
+                    )
+                except Exception as vision_exc:
+                    _, v_clone_code = _classify_clone_codes(vision_exc, step='analyze')
+                    can_visual_fallback = bool(frames) and (
+                        v_clone_code in _VISUAL_FALLBACK_ELIGIBLE_CODES
+                        or isinstance(vision_exc, (TimeoutError, ValueError))
+                    )
+                    if not can_visual_fallback:
+                        raise
+                    cl.logger.warning(
+                        'Template clone job %s vision analysis failed (%s/%s); degrading to local visual_rule_fallback',
+                        job_id, type(vision_exc).__name__, v_clone_code,
+                    )
+                    inferred = cl.infer_blueprint_from_visual_rules(
+                        frames=frames, prompt_hint=prompt_hint, depth_mode=depth_mode,
+                    )
+                    extraction_mode = 'visual_rule_fallback'
                 fit_error = inferred.fit_error
                 doc = StyleDocument.from_blueprint(inferred)
             tid = cl.make_unique_slug(doc.settings.name_en)
 
             with cl._jobs_lock:
                 state['fit_error'] = fit_error
+                state['extraction_mode'] = extraction_mode
                 state['step'] = 'render'
                 state['template_id'] = tid
                 state['revisions'] = [doc]
@@ -377,6 +413,30 @@ def revert_clone_job(job_id: str, *, render_preview: bool = True) -> dict[str, A
     return cl.get_clone_job(job_id)
 
 
+_WIN_LOCK_RETRY_DELAYS = (0.1, 0.2, 0.4, 0.8, 1.6)
+_WIN_LOCK_ERRNOS = (5, 32, 33)
+
+
+def _is_win_lock_error(exc: OSError) -> bool:
+    if isinstance(exc, PermissionError):
+        return True
+    return getattr(exc, 'winerror', None) in _WIN_LOCK_ERRNOS
+
+
+def _rename_with_win_lock_retry(cl, src: Path, dst: Path) -> None:
+    """Retry directory publish on transient Windows Defender / indexer locks (WinError 5/32/33)."""
+    for attempt in range(len(_WIN_LOCK_RETRY_DELAYS) + 1):
+        try:
+            cl.os.rename(src, dst)
+            return
+        except OSError as exc:
+            if not _is_win_lock_error(exc):
+                raise
+            if attempt == len(_WIN_LOCK_RETRY_DELAYS):
+                raise UserFacingError('模板目录正被系统占用，请稍后再试', code='disk') from exc
+            time.sleep(_WIN_LOCK_RETRY_DELAYS[attempt])
+
+
 def save_clone_job(
     job_id: str,
     *,
@@ -419,7 +479,7 @@ def save_clone_job(
             (stage_dir / 'preview' / extra).unlink(missing_ok=True)
         if final_dir.exists():
             raise FileExistsError(final_dir)
-        cl.os.rename(stage_dir, final_dir)
+        _rename_with_win_lock_retry(cl, stage_dir, final_dir)
     except FileExistsError as exc:
         cl.shutil.rmtree(stage_dir, ignore_errors=True)
         raise UserFacingError('模板已存在，请重新创建副本') from exc
