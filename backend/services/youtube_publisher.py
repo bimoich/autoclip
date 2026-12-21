@@ -843,6 +843,12 @@ class YouTubePublishRequest:
 _HASHTAG_LINE_RE = re.compile(r"^(?:#\S+(?:\s+#\S+)*)$")
 _SOURCE_LINE_RE = re.compile(r"^(?:sumber|source)\s*[:：]\s*(.*)$", re.IGNORECASE)
 _INLINE_SOURCE_TAIL_RE = re.compile(r"\s+(?:sumber|source)\s*[:：]\s*([^\n]+)$", re.IGNORECASE)
+_GENERIC_PROJECT_NAMES = {"smart editing", "智能剪辑", "untitled", "new project"}
+
+
+def _clean_source_title(value: str | None) -> str:
+    text = (value or "").strip()
+    return "" if text.lower() in _GENERIC_PROJECT_NAMES else text
 
 
 def _load_project_source_meta(project_id: str) -> tuple[str, str]:
@@ -864,7 +870,12 @@ def _load_project_source_meta(project_id: str) -> tuple[str, str]:
                 or getattr(proj, "source_url", "")
                 or ""
             ).strip()
-            source_title = str(getattr(proj, "name", "") or "").strip()
+            source_title = (
+                _clean_source_title(meta.get("video_title"))
+                or _clean_source_title(meta.get("source_title"))
+                or _clean_source_title(meta.get("title"))
+                or _clean_source_title(getattr(proj, "name", ""))
+            )
             return source_title, source_url
         finally:
             db.close()
@@ -903,12 +914,12 @@ def format_youtube_description(
 
     body = "\n".join(lines).strip()
     clean_url = (source_url or "").strip()
-    clean_title = (source_title or "").strip()
+    clean_title = _clean_source_title(source_title)
 
     source_block = ""
     if clean_url and clean_url not in body:
         # If body already ends with a "Sumber: ..." / "Source: ..." line without a URL,
-        # reuse its title (if any) and replace it with the formatted Sumber + URL block.
+        # prefer its real video title and replace it with the formatted Sumber + URL block.
         body_lines = body.split("\n") if body else []
         while body_lines and not body_lines[-1].strip():
             body_lines.pop()
@@ -916,16 +927,16 @@ def format_youtube_description(
             last_line = body_lines[-1].strip()
             match = _SOURCE_LINE_RE.match(last_line)
             if match:
-                existing_title = match.group(1).strip()
-                if existing_title and not clean_title:
+                existing_title = _clean_source_title(match.group(1))
+                if existing_title:
                     clean_title = existing_title
                 body_lines.pop()
                 body = "\n".join(body_lines).strip()
             else:
                 inline_match = _INLINE_SOURCE_TAIL_RE.search(body_lines[-1])
                 if inline_match:
-                    existing_title = inline_match.group(1).strip()
-                    if existing_title and not clean_title:
+                    existing_title = _clean_source_title(inline_match.group(1))
+                    if existing_title:
                         clean_title = existing_title
                     body_lines[-1] = body_lines[-1][:inline_match.start()].rstrip()
                     body = "\n".join(body_lines).strip()

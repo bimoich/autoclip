@@ -18,6 +18,45 @@ import { captionWithCredit, savePublishPack } from './publishPack'
 import { creatorUploadUrl } from './platformRegistry'
 import { platformLabel } from './platformLabel'
 import { launchDomesticPublish } from './domesticLauncher'
+import { useProjectStore } from '../../store/useProjectStore'
+
+const SOURCE_LINE_RE = /^(?:sumber|source)\s*[:：]\s*(.*)$/i
+const INLINE_SOURCE_TAIL_RE = /\s+(?:sumber|source)\s*[:：]\s*([^\n]+)$/i
+const GENERIC_PROJECT_NAMES = new Set(['smart editing', '智能剪辑', 'untitled', 'new project'])
+
+function cleanSourceTitle(value?: string): string {
+  const text = (value || '').trim()
+  return GENERIC_PROJECT_NAMES.has(text.toLowerCase()) ? '' : text
+}
+
+export function formatDescriptionWithSource(description: string, sourceTitle?: string, sourceUrl?: string): string {
+  const cleanUrl = (sourceUrl || '').trim()
+  let body = (description || '').replace(/\r\n/g, '\n').trim()
+  if (!cleanUrl || body.includes(cleanUrl)) return body
+  let cleanTitle = cleanSourceTitle(sourceTitle)
+  const lines = body ? body.split('\n') : []
+  while (lines.length && !lines[lines.length - 1].trim()) lines.pop()
+  if (lines.length) {
+    const lastLine = lines[lines.length - 1].trim()
+    const lineMatch = lastLine.match(SOURCE_LINE_RE)
+    if (lineMatch) {
+      const existing = cleanSourceTitle(lineMatch[1])
+      if (existing) cleanTitle = existing
+      lines.pop()
+      body = lines.join('\n').trim()
+    } else {
+      const inlineMatch = lines[lines.length - 1].match(INLINE_SOURCE_TAIL_RE)
+      if (inlineMatch && inlineMatch.index !== undefined) {
+        const existing = cleanSourceTitle(inlineMatch[1])
+        if (existing) cleanTitle = existing
+        lines[lines.length - 1] = lines[lines.length - 1].slice(0, inlineMatch.index).trimEnd()
+        body = lines.join('\n').trim()
+      }
+    }
+  }
+  const sourceBlock = cleanTitle ? `Sumber: ${cleanTitle}\n${cleanUrl}` : `Sumber:\n${cleanUrl}`
+  return body ? `${body}\n\n${sourceBlock}` : sourceBlock
+}
 
 /** Post copy as it is pasted into a platform: title, description, then the hashtags. */
 export function postCaption(post: PostCopy) {
@@ -47,9 +86,16 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
   const jobId = job.job_id
   const coverUrl = variant ? studioApi.variantCover(projectId, variant.id, coverStamp) : undefined
   const launcherUrl = variant?.status === 'completed' && variant.render_job_id ? creatorUploadUrl(variant.strategy_id) : null
+  const project = useProjectStore(state =>
+    state.currentProject?.id === projectId
+      ? state.currentProject
+      : state.projects.find(p => p.id === projectId),
+  )
+  const displayDescription = formatDescriptionWithSource(post.description, project?.name, project?.source_url)
+  const displayPost: PostCopy = { ...post, description: displayDescription }
   const preview = <ExportCoverButton projectId={projectId} job={job} variant={variant} coverStamp={coverStamp} onCoverChanged={onCoverChanged} />
   const edit = () => {
-    setDraft({ title: post.title, description: post.description, tags: post.tags.join(' ') })
+    setDraft({ title: post.title, description: displayDescription, tags: post.tags.join(' ') })
     setSaveError(false)
     setEditing(true)
   }
@@ -71,7 +117,7 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
     } finally { setSaving(false) }
   }
   const copy = async () => {
-    if (await copyText(postCaption(post))) {
+    if (await copyText(postCaption(displayPost))) {
       markOutputTaken(projectId)
       onCopied()
       setCopied(true)
@@ -105,7 +151,7 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
   const kitPath = variant ? `/studio/${projectId}/output-variants/${variant.id}/kit` : `/studio/${projectId}/jobs/${jobId}/kit`
   const saveCombined = async () => {
     if (!variant?.render_job_id || packing) return
-    if (!(await copyText(captionWithCredit(postCaption(post), variant.strategy_id)))) { acToast.error({ key: 'publish-kit-copy', content: t('复制失败，请稍后重试') }); return }
+    if (!(await copyText(captionWithCredit(postCaption(displayPost), variant.strategy_id)))) { acToast.error({ key: 'publish-kit-copy', content: t('复制失败，请稍后重试') }); return }
     markOutputTaken(projectId)
     onCombined?.()
     setPacking(true)
@@ -223,7 +269,7 @@ export default function PublishKit({ projectId, variant, job, post, onPostChange
       ) : (
         <div className="studio-post-text">
           <h3 className="studio-post-title">{post.title}</h3>
-          {post.description && <p className="studio-post-desc">{post.description}</p>}
+          {displayDescription && <p className="studio-post-desc" style={{ whiteSpace: 'pre-line' }}>{displayDescription}</p>}
           {post.tags.length > 0 && <p className="studio-post-tags" title={post.tags.map(tag => `#${tag}`).join(' ')}>{post.tags.map(tag => `#${tag}`).join(' ')}</p>}
         </div>
       )}
