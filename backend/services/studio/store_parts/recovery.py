@@ -84,6 +84,7 @@ def _report_crash_recovery(instance, data):
         return
     fields = {
         'restart_reason': 'crash',
+        'shutdown_kind': generation.get('shutdown_kind') or analysis.get('shutdown_kind'),
         'crash_exit': generation.get('crash_exit') or analysis.get('crash_exit') or 'unknown',
         'crash_stage': generation.get('crash_stage') or analysis.get('crash_stage') or 'unknown',
         'crash_uptime_bucket': generation.get('crash_uptime_bucket') or analysis.get('crash_uptime_bucket') or 'unknown',
@@ -203,6 +204,18 @@ def recover(project_id: str, *, defer_auto_resume_terminal: bool = False):
         cover_job = variant.get('cover_job') or {}
         if cover_job.get('status') in ('queued', 'running') and cover_job.get('instance') != s.INSTANCE:
             cover_job.update(status='failed', error=s.RESTART_MESSAGE)
+            settle = True
+        am_beta = variant.get('automotion_beta')
+        if isinstance(am_beta, dict) and am_beta.get('status') == 'running' and am_beta.get('instance') != s.INSTANCE:
+            am_beta.update(
+                status='fallback',
+                stage='',
+                active_version='original',
+                reason='service_restarted',
+                updated_at=s.now(),
+            )
+            am_beta.pop('instance', None)
+            am_beta.pop('_run_token', None)
             settle = True
         if variant.get('status') == 'queued' and not variant.get('render_job_id') and variant.get('render_dispatch_claimed') and variant.get('render_dispatch_instance') != s.INSTANCE:
             variant.update(status='failed', error=s.RESTART_MESSAGE, error_code=s.RESTART_CODE)

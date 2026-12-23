@@ -530,15 +530,20 @@ def _encode_draft(
                         clip_path = folder / f'{i}.mkv'
                         artwork = None
                         backdrop = None
+                        hook_y = 0.12
+                        if effective_hook and i == 0 and not scene_overlay:
+                            from backend.services.studio.titles import safe_portrait_hook_y
+                            hook_y = safe_portrait_hook_y(draft, scene)
                         if scene_overlay:
                             pass
                         elif effective_hook and i == 0 and draft.title_style in r.title_art.STYLES:
                             artwork = folder / 'title-art.png'
-                            artwork.write_bytes(r.title_art.png_bytes(effective_hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
+                            title_opts = {**r.title_art.options_for(draft), 'y': hook_y}
+                            artwork.write_bytes(r.title_art.png_bytes(effective_hook, draft.title_style, w, h, **title_opts))
                             if draft.title_style == 'frosted':
                                 from backend.services.studio.title_materials import backdrop_png
                                 backdrop = folder / 'backdrop.png'
-                                backdrop.write_bytes(backdrop_png(effective_hook, draft.title_style, w, h, **r.title_art.options_for(draft)))
+                                backdrop.write_bytes(backdrop_png(effective_hook, draft.title_style, w, h, **title_opts))
                         cmd = [r.get_ffmpeg_path(), '-v', 'error', *r.render_limits.input_args(), '-ss', str(scene.start), '-i', str(video)]
                         if scene_overlay:
                             # Overlay is a sparse-VFR ffv1 movie. -noaccurate_seek keeps the hold
@@ -597,8 +602,13 @@ def _encode_draft(
                                 graph += f";[1:v]format=rgba[titleart];[{last}][titleart]overlay=x='{x}':y='{y}':enable='lt(t,4)':shortest=1[styled]"
                                 last = 'styled'
                             elif effective_hook and i == 0 and not scene_overlay and draft.title_style != 'plain':
-                                titles, last = r.template_filters(effective_hook, draft.title_style, w, h, folder, font, last, scene.end - scene.start)
+                                titles, last = r.template_filters(
+                                    effective_hook, draft.title_style, w, h, folder, font, last,
+                                    scene.end - scene.start, y_ratio=hook_y,
+                                )
                                 graph += ';' + ';'.join(titles)
+                            elif effective_hook and i == 0 and not scene_overlay and draft.title_style == 'plain' and abs(hook_y - 0.12) >= 1e-4:
+                                graph = graph.replace(':y=h*0.12:', f':y=h*{hook_y:.4f}:')
                             cmd += ['-map', f'[{last}]']
                         else:
                             cmd += ['-map', '0:v:0']

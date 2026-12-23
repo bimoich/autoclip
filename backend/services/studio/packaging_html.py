@@ -100,6 +100,65 @@ def collapse_hashes(hashes: list[str]) -> list[dict]:
     return runs
 
 
+DENSE_ANIM_MIN_FRAMES = 180
+DENSE_ANIM_CONSECUTIVE = 24
+DENSE_ANIM_STRIDE = 5
+
+
+def extract_exact_frames(fill: dict | None, frame_count: int, fps: int) -> frozenset[int]:
+    """Collect frame indexes where captions, cards, or numbers change so dense quantization never shifts them."""
+    if frame_count <= 0 or fps <= 0:
+        return frozenset()
+    last_idx = frame_count - 1
+    exact: set[int] = {0, last_idx}
+    if not isinstance(fill, dict):
+        return frozenset(exact)
+
+    def _add_sec(val: object) -> None:
+        try:
+            idx = int(round(float(val) * fps))
+        except (TypeError, ValueError):
+            return
+        if 0 <= idx <= last_idx:
+            exact.add(idx)
+
+    def _add_frame(val: object) -> None:
+        try:
+            idx = int(val)
+        except (TypeError, ValueError):
+            return
+        if 0 <= idx <= last_idx:
+            exact.add(idx)
+
+    for moment in fill.get('moments') or []:
+        if not isinstance(moment, dict):
+            continue
+        _add_sec(moment.get('t0'))
+        _add_sec(moment.get('t1'))
+        for seg in moment.get('zh') or []:
+            if isinstance(seg, dict):
+                _add_sec(seg.get('t0'))
+                _add_sec(seg.get('t1'))
+    for word in fill.get('words') or []:
+        if isinstance(word, dict):
+            _add_frame(word.get('start_frame'))
+            _add_frame(word.get('end_frame'))
+    for card in fill.get('gloss') or []:
+        if isinstance(card, dict):
+            _add_frame(card.get('start_frame'))
+            _add_frame(card.get('end_frame'))
+    number = fill.get('number')
+    if isinstance(number, dict):
+        _add_frame(number.get('start_frame'))
+        _add_frame(number.get('end_frame'))
+        _add_frame(number.get('hold_frame'))
+    for iv in fill.get('automotion_intervals') or []:
+        if isinstance(iv, dict):
+            _add_frame(iv.get('start_frame'))
+            _add_frame(iv.get('end_frame'))
+    return frozenset(exact)
+
+
 async def capture_changed(
     frame_count: int,
     fps: int,
@@ -108,26 +167,60 @@ async def capture_changed(
     pages: int = PAGES,
     *,
     out_dir: Path | None = None,
+    exact_frames: frozenset[int] | set[int] | None = None,
+    dense_threshold: int = DENSE_ANIM_CONSECUTIVE,
+    dense_stride: int = DENSE_ANIM_STRIDE,
 ) -> list[dict]:
     """Capture only frames whose hash differs from the previous frame on that page.
 
     ``render(page, time_seconds)`` returns the hash. ``shoot(page, index)`` returns PNG bytes
     or a ``Path`` already written to disk. When ``out_dir`` is provided, PNG bytes are flushed
     immediately to ``out_dir/<index:05d>.png`` so 1080x1920 RGBA buffers do not accumulate in RAM.
+
+    Adaptive dense-animation quantization: sparse cue-driven templates never produce
+    ``dense_threshold`` consecutive unique hashes and stay 100% 30fps exact. Continuous
+    per-frame animations (e.g. a moving progress needle on a 52s clip) automatically step
+    by ``dense_stride`` between ``exact_frames`` boundaries while preserving exact
+    ``sum(count) == frame_count`` and frame-accurate subtitle/card transitions.
     """
     if fps <= 0:
         raise OverlayEncodeError('capture')
 
+    allow_quantize = (
+        exact_frames is not None
+        and frame_count >= DENSE_ANIM_MIN_FRAMES
+        and dense_threshold > 0
+        and dense_stride > 1
+    )
+    pinned = exact_frames or frozenset()
+
     async def one(ordinal: int, indices: list[int]) -> list[dict]:
         frames: list[dict] = []
         last = None
+        consecutive_changes = 0
+        dense_active = False
+        last_shot_index = -10**9
+        chunk_end = indices[-1] if indices else -1
         for index in indices:
+            if (
+                dense_active
+                and frames
+                and index != chunk_end
+                and index not in pinned
+                and (index - last_shot_index) < dense_stride
+            ):
+                frames[-1]['count'] += 1
+                continue
             digest = await render(ordinal, index / fps)
             if not isinstance(digest, str) or not digest:
                 raise OverlayEncodeError('capture')
             if frames and digest == last:
                 frames[-1]['count'] += 1
+                consecutive_changes = 0
                 continue
+            consecutive_changes += 1
+            if allow_quantize and not dense_active and consecutive_changes >= dense_threshold:
+                dense_active = True
             png = await shoot(ordinal, index)
             if out_dir is not None and isinstance(png, (bytes, bytearray)):
                 target = out_dir / f'{int(index):05d}.png'
@@ -135,22 +228,33 @@ async def capture_changed(
                 png = target
             frames.append({'index': index, 'hash': digest, 'count': 1, 'png': png})
             last = digest
+            last_shot_index = index
         return frames
 
     groups = await asyncio.gather(*(one(ordinal, chunk) for ordinal, chunk in enumerate(split_indices(frame_count, pages))))
     return [frame for group in groups for frame in group]
 
 
-def budget_seconds() -> float:
-    """Per-clip overlay budget. ``AUTOCLIP_TEMPLATE_BUDGET_SEC`` overrides the 90s default."""
-    raw = os.getenv('AUTOCLIP_TEMPLATE_BUDGET_SEC', '90').strip()
-    try:
-        value = float(raw)
-    except ValueError:
+def budget_seconds(duration: float = 0.0) -> float:
+    """Per-clip overlay budget. ``AUTOCLIP_TEMPLATE_BUDGET_SEC`` overrides the default.
+
+    Base budget is 90s for clips <= 30s; longer continuous-animation clips (e.g. 52s
+    podcast_dark dial needle) scale smoothly up to 240s so published remote templates
+    do not silently downgrade to classic on normal hardware.
+    """
+    env_raw = os.getenv('AUTOCLIP_TEMPLATE_BUDGET_SEC', '').strip()
+    if env_raw:
+        try:
+            value = float(env_raw)
+        except ValueError:
+            return 90.0
+        if 1 <= value <= 600:
+            return value
         return 90.0
-    if value < 1 or value > 600:
+    dur = max(0.0, float(duration or 0.0))
+    if dur <= 20.0:
         return 90.0
-    return value
+    return min(300.0, round(90.0 + (dur - 20.0) * 5.0, 1))
 
 
 def overlay_cache_limit() -> int:
@@ -520,7 +624,7 @@ def report_overlay_failure(error: BaseException) -> None:
 
 
 def ffv1_args() -> list[str]:
-    return ['-c:v', 'ffv1', '-level', '3', '-pix_fmt', 'yuva444p']
+    return ['-c:v', 'ffv1', '-level', '3', '-slices', '4', '-pix_fmt', 'yuva444p']
 
 
 def concat_quote(path: Path | str) -> str:
@@ -668,6 +772,37 @@ def _write_holds(frames: list[dict], folder: Path) -> list[tuple[Path, int]]:
 _capture_out_dir: contextvars.ContextVar[Path | None] = contextvars.ContextVar('ac_overlay_out_dir', default=None)
 
 
+def _automotion_state_for_frame(intervals: list[dict], index: int) -> dict | None:
+    """Return `caption_only` directive when `index` falls in a half-open cutaway interval."""
+    for iv in intervals:
+        if iv['start_frame'] <= index < iv['end_frame']:
+            return {
+                'mode': 'caption_only',
+                'caption_safe_rect': iv.get('caption_safe_rect'),
+            }
+    return None
+
+
+def _normalize_automotion_intervals(raw_intervals) -> list[dict]:
+    out: list[dict] = []
+    for iv in raw_intervals or []:
+        if not isinstance(iv, dict):
+            continue
+        try:
+            start = int(iv['start_frame'])
+            end = int(iv['end_frame'])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if end > start:
+            out.append({
+                'start_frame': start,
+                'end_frame': end,
+                'caption_safe_rect': iv.get('caption_safe_rect'),
+            })
+    out.sort(key=lambda item: (item['start_frame'], item['end_frame']))
+    return out
+
+
 async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: int, *, entry: str = 'index.html') -> list[dict]:
     from backend.core.optional_deps import safe_import_optional
 
@@ -721,7 +856,9 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
         browser = await playwright.chromium.launch(**launch_kwargs())
         try:
             pages = []
-            for _ordinal in range(min(PAGES, max(1, frame_count))):
+            target_pages = max(PAGES, 6) if frame_count >= 600 else (max(PAGES, 4) if frame_count >= 300 else PAGES)
+            page_count = min(target_pages, max(1, frame_count), max(2, os.cpu_count() or 2))
+            for _ordinal in range(page_count):
                 page = await browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1)
                 await install_async_sandbox(page, sandbox_roots)
                 await page.route('**/_shared/*', _fallback_shared)
@@ -754,7 +891,17 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
                 }''')
                 pages.append(page)
 
+            am_intervals = _normalize_automotion_intervals(effective_fill.get('automotion_intervals'))
+            page_am_state: list[dict | None] = [None] * len(pages)
+
             async def render(ordinal, seconds):
+                if am_intervals:
+                    frame_idx = int(round(seconds * fps))
+                    desired = _automotion_state_for_frame(am_intervals, frame_idx)
+                    if desired != page_am_state[ordinal]:
+                        updated_fill = {**effective_fill, 'automotion': desired} if desired is not None else {k: v for k, v in effective_fill.items() if k != 'automotion'}
+                        await pages[ordinal].evaluate('(fill) => window.setData(fill)', updated_fill)
+                        page_am_state[ordinal] = desired
                 digest = await pages[ordinal].evaluate('(t) => window.renderFrame(t)', seconds)
                 return digest
 
@@ -765,7 +912,10 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
                     return target
                 return await pages[ordinal].screenshot(omit_background=True, type='png')
 
-            return await capture_changed(frame_count, fps, render, shoot, out_dir=out_dir)
+            exact = extract_exact_frames(effective_fill, frame_count, fps)
+            return await capture_changed(
+                frame_count, fps, render, shoot, pages=page_count, out_dir=out_dir, exact_frames=exact,
+            )
         finally:
             try:
                 await browser.close()
@@ -831,7 +981,211 @@ def load_project_transcript(project_id: str):
         return None
 
 
-def prepare_overlay(project_id: str, template: str, packaging, duration: float, *, features: dict | None, safe_area: str = 'xiaohongshu', capture=None, clock=None, scenes=None, word_timing=None, creator_pack_overrides: dict | None = None, entry: str = 'index.html', strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None, canvas_size: tuple[int, int] | None = None) -> OverlayJob:
+_SLOT_KIND_MAP = {
+    'subtitle': 'caption',
+    'source': 'caption',
+    'caption': 'caption',
+    'cap': 'caption',
+    'hook': 'title',
+    'kicker': 'title',
+    'title': 'title',
+    'lower-third': 'title',
+    'header': 'title',
+    'gloss': 'badge',
+    'badge': 'badge',
+    'tag': 'badge',
+    'credit': 'decoration',
+    'folio': 'decoration',
+    'progress': 'decoration',
+    'bar': 'decoration',
+    'scrim': 'decoration',
+}
+_VALID_SLOT_KINDS = frozenset(('caption', 'title', 'badge', 'decoration', 'unknown'))
+
+
+def _normalize_occupied_rect(rect: dict, width: int, height: int) -> dict | None:
+    """Normalize a pixel or already-normalized occupied rect to director.Slot coordinates."""
+    if not isinstance(rect, dict):
+        return None
+    try:
+        x = float(rect['x'])
+        y = float(rect['y'])
+        w = float(rect['w'])
+        h = float(rect['h'])
+    except (KeyError, TypeError, ValueError):
+        return None
+    if w <= 0 or h <= 0 or width <= 0 or height <= 0:
+        return None
+    if max(abs(x), abs(y), abs(w), abs(h)) > 1.5:
+        x /= width
+        y /= height
+        w /= width
+        h /= height
+    x0 = max(0.0, min(1.0, x))
+    y0 = max(0.0, min(1.0, y))
+    x1 = max(x0, min(1.0, x + w))
+    y1 = max(y0, min(1.0, y + h))
+    if x1 <= x0 or y1 <= y0:
+        return None
+    slot_name = str(rect.get('slot') or 'layer').strip() or 'layer'
+    raw_kind = str(rect.get('kind') or '').strip()
+    kind = raw_kind if raw_kind in _VALID_SLOT_KINDS else _SLOT_KIND_MAP.get(slot_name.lower(), 'unknown')
+    return {
+        'kind': kind,
+        'slot': slot_name,
+        'x': round(x0, 6),
+        'y': round(y0, 6),
+        'w': round(x1 - x0, 6),
+        'h': round(y1 - y0, 6),
+    }
+
+
+async def _playwright_measure_occupancy(
+    template: str,
+    fill: dict,
+    windows: list[tuple[int, int]],
+    *,
+    fps: int = 30,
+    caption_safe_rect: dict | None = None,
+    entry: str = 'index.html',
+) -> list[dict]:
+    """Measure normalized `occupiedRects` in `caption_only` mode across half-open windows."""
+    from backend.core.optional_deps import safe_import_optional
+
+    async_playwright = safe_import_optional('playwright.async_api', attr='async_playwright', reason='html_packaging_measure')
+    if async_playwright is None:
+        raise OverlayEncodeError('playwright_unavailable')
+
+    from backend.services.packaging_runtime import launch_kwargs
+    from backend.services.studio.chromium_sandbox import install_async_sandbox
+    from backend.services.studio.templates.registry import ASSET_ROOT, get, resolve_dir
+    from backend.services.studio.templates.user_vars import resolved_vars
+
+    spec = get(template)
+    canvas = fill.get('canvas') if isinstance(fill, dict) else None
+    if (
+        isinstance(canvas, dict)
+        and isinstance(canvas.get('width'), int)
+        and isinstance(canvas.get('height'), int)
+        and canvas['width'] > 0
+        and canvas['height'] > 0
+    ):
+        width, height = int(canvas['width']), int(canvas['height'])
+    else:
+        width, height = spec.canvas.overlay_px
+
+    effective_fill = dict(fill)
+    if spec.variables and 'vars' not in effective_fill:
+        effective_fill['vars'] = resolved_vars(spec)
+    effective_fill['automotion'] = {
+        'mode': 'caption_only',
+        'caption_safe_rect': caption_safe_rect,
+    }
+
+    template_dir = resolve_dir(template).resolve()
+    page_url = (template_dir / entry).as_uri()
+    shared_dir = (ASSET_ROOT / '_shared').resolve()
+    sandbox_roots = [template_dir, shared_dir]
+
+    async def _fallback_shared(route):
+        url = str(getattr(route.request, 'url', '') or '')
+        if not url.lower().startswith('file://'):
+            await route.fallback()
+            return
+        name = url.rsplit('/_shared/', 1)[-1].split('?', 1)[0].split('#', 1)[0]
+        cand = (shared_dir / name).resolve()
+        if '/' not in name and '\\' not in name and cand.parent == shared_dir and cand.is_file():
+            ctype = 'text/css' if name.endswith('.css') else 'application/javascript'
+            await route.fulfill(body=cand.read_bytes(), content_type=ctype)
+        else:
+            await route.fallback()
+
+    spans: list[dict] = []
+    async with async_playwright() as playwright:
+        browser = await playwright.chromium.launch(**launch_kwargs())
+        try:
+            page = await browser.new_page(viewport={'width': width, 'height': height}, device_scale_factor=1)
+            await install_async_sandbox(page, sandbox_roots)
+            await page.route('**/_shared/*', _fallback_shared)
+            await page.goto(page_url)
+            await page.evaluate('(payload) => window.setData(payload)', effective_fill)
+            await page.evaluate('async () => { if (document.fonts) await document.fonts.ready; }')
+
+            for win_start, win_end in sorted((int(a), int(b)) for a, b in windows if int(b) > int(a)):
+                # Build contiguous half-open sub-spans splitting at cue boundaries inside [win_start, win_end).
+                cuts = {win_start, win_end}
+                for moment in effective_fill.get('moments') or []:
+                    if not isinstance(moment, dict):
+                        continue
+                    for key in ('t0', 't1'):
+                        try:
+                            f_idx = int(round(float(moment[key]) * fps))
+                        except (KeyError, TypeError, ValueError):
+                            continue
+                        if win_start < f_idx < win_end:
+                            cuts.add(f_idx)
+                ordered = sorted(cuts)
+                for a, b in zip(ordered, ordered[1:]):
+                    sample_frames = sorted({a, (a + b) // 2, b - 1})
+                    union_rects: list[dict] = []
+                    seen_keys: set[tuple[float, float, float, float]] = set()
+                    for f_idx in sample_frames:
+                        t_sec = f_idx / fps
+                        await page.evaluate('(t) => window.renderFrame(t)', t_sec)
+                        raw_rects = await page.evaluate(
+                            '(t) => (typeof window.occupiedRects === "function" ? window.occupiedRects(t) : [])',
+                            t_sec,
+                        )
+                        for raw in raw_rects or []:
+                            norm = _normalize_occupied_rect(raw, width, height)
+                            if norm is None:
+                                continue
+                            key = (norm['x'], norm['y'], norm['w'], norm['h'])
+                            if key not in seen_keys:
+                                seen_keys.add(key)
+                                union_rects.append(norm)
+                    spans.append({
+                        'start': a,
+                        'end': b,
+                        'occupied': {
+                            'status': 'reported',
+                            'has_rendered_layers': bool(union_rects),
+                            'rects': union_rects,
+                        },
+                    })
+        finally:
+            try:
+                await browser.close()
+            except Exception:  # noqa: BLE001
+                pass
+    return spans
+
+
+def measure_template_occupancy(
+    template: str,
+    fill: dict,
+    windows: list[tuple[int, int]],
+    *,
+    fps: int = 30,
+    caption_safe_rect: dict | None = None,
+    entry: str = 'index.html',
+) -> list[dict]:
+    """Synchronously measure normalized `occupiedRects` in `caption_only` mode for AutoMotion."""
+    if not windows:
+        return []
+    return _run_capture_coro(
+        _playwright_measure_occupancy(
+            template,
+            fill,
+            windows,
+            fps=fps,
+            caption_safe_rect=caption_safe_rect,
+            entry=entry,
+        )
+    )
+
+
+def prepare_overlay(project_id: str, template: str, packaging, duration: float, *, features: dict | None, safe_area: str = 'xiaohongshu', capture=None, clock=None, scenes=None, word_timing=None, creator_pack_overrides: dict | None = None, entry: str = 'index.html', strip_caption_punctuation=False, subtitle_mode: str | None = None, caption_appearance=None, canvas_size: tuple[int, int] | None = None, automotion_intervals: list[dict] | tuple[dict, ...] | None = None) -> OverlayJob:
     """Capture the overlay, or return a classic result. This does not raise.
 
     ``capture(frame_count, fps)`` is the test seam. Without it, Playwright runs
@@ -875,6 +1229,11 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
             'canvas': {'width': cw, 'height': ch},
             'aspect': 'landscape' if cw > ch else 'portrait',
         }
+    if automotion_intervals:
+        fill = {
+            **fill,
+            'automotion_intervals': _normalize_automotion_intervals(automotion_intervals),
+        }
     dest = (
         overlay_cache_path(project_id, template, fill, frames=frames, entry=entry)
         if entry != 'index.html'
@@ -887,7 +1246,7 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
     dest.unlink(missing_ok=True)
     now = clock or time.monotonic
     budget_started = now()
-    budget = budget_seconds()
+    budget = budget_seconds(duration)
 
     def remaining() -> float:
         return budget - (now() - budget_started)
