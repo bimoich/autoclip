@@ -765,6 +765,98 @@
   white-space: nowrap;
 }
 
+.ac-batch-slot-ctrl {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.ac-batch-slot-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ac-batch-slot-input {
+  font-family: var(--ac-font-mono);
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: 7px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-bg);
+  color: var(--ac-ink);
+}
+
+.ac-batch-slot-input.is-overridden {
+  border-color: var(--ac-accent, #2563eb);
+}
+
+.ac-batch-slot-input.is-invalid {
+  border-color: var(--ac-error, #dc2626);
+}
+
+.ac-batch-slot-reset {
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  border: 1px solid var(--ac-line);
+  background: transparent;
+  color: var(--ac-muted);
+  cursor: pointer;
+}
+
+.ac-batch-slot-reset:hover:not(:disabled) {
+  color: var(--ac-ink);
+  border-color: var(--ac-muted);
+}
+
+.ac-batch-slot-err {
+  font-size: 11px;
+  color: var(--ac-error, #dc2626);
+}
+
+.ac-batch-rot-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.ac-batch-rot-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  border: 1px solid var(--ac-line);
+  background: var(--ac-bg);
+}
+
+.ac-batch-rot-input {
+  width: 62px;
+  border: none;
+  background: transparent;
+  color: var(--ac-ink);
+  font-family: var(--ac-font-mono);
+  font-size: 12px;
+  outline: none;
+}
+
+.ac-batch-rot-rm {
+  border: none;
+  background: transparent;
+  color: var(--ac-muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.ac-batch-rot-rm:hover:not(:disabled) {
+  color: var(--ac-error, #dc2626);
+}
+
 .ac-batch-field {
   display: flex;
   flex-direction: column;
@@ -851,5 +943,12 @@
   .ac-batch-slot-pill {
     grid-column: 2 / -1;
     justify-self: start;
+  }
+  .ac-batch-slot-ctrl {
+    grid-column: 2 / -1;
+    align-items: flex-start;
+  }
+  .ac-batch-slot-row {
+    flex-wrap: wrap;
   }
 }

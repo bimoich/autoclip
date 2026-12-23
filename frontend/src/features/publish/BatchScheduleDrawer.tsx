@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Select } from 'antd'
-import { getLocale, t } from '../../i18n'
+import { t } from '../../i18n'
 import { Btn, Icon, ProgressLine, Segmented, fmtDuration } from '../../ui'
 import { projectApi } from '../../services/api'
 import { platformLabel, readApiDetail, type PublishVisibility } from '../../publish/uploadPost'
@@ -15,8 +15,17 @@ import {
   type BatchScheduleItemInput,
   type BatchScheduleResponse,
 } from '../../publish/publishRecordsApi'
-import { resolveChannelForPlatform, validatePublishDraft } from '../../publish/publishCapabilities'
-import { defaultWhen } from './publishHelpers'
+import { resolveChannelForPlatform } from '../../publish/publishCapabilities'
+import {
+  DEFAULT_ROTATION_SLOTS,
+  defaultWhen,
+  nextMatchingSlots,
+  resolveBatchSlots,
+  toDatetimeLocalValue,
+  validateBatchPreflight,
+  validateRotationSlots,
+  type BatchScheduleMode,
+} from './publishHelpers'
 import { usePublishConnectors } from './usePublishConnectors'
 import { exportPoster, studioApi } from '../studio/api'
 import { platformLabel as strategyLabel } from '../studio/platformLabel'
@@ -43,32 +52,8 @@ const WEEKDAY_OPTIONS = [
   { day: 0, key: 'publish.calendar.sun' },
 ] as const
 
-function formatSlot(iso: string): string {
-  const date = new Date(iso)
-  if (Number.isNaN(date.getTime())) return iso
-  return new Intl.DateTimeFormat(getLocale(), {
-    weekday: 'short',
-    month: 'numeric',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(date)
-}
-
-function nextMatchingSlots(startRaw: string, weekdays: number[], count: number): string[] {
-  const results: string[] = []
-  const base = new Date(startRaw)
-  const start = Number.isNaN(base.getTime()) ? new Date(Date.now() + 3 * 3600 * 1000) : base
-  const allowed = new Set(weekdays.length ? weekdays : [1, 3, 5])
-  const cursor = new Date(start)
-  const maxDays = Math.max(365, count * 8)
-  for (let dayOffset = 0; dayOffset < maxDays && results.length < count; dayOffset += 1) {
-    if (allowed.has(cursor.getDay())) {
-      results.push(cursor.toISOString())
-    }
-    cursor.setDate(cursor.getDate() + 1)
-  }
-  return results
+function variantSlotKey(v: OutputVariant): string {
+  return v.id || `studio-${v.render_job_id}`
 }
 
 export default function BatchScheduleDrawer({
@@ -151,6 +136,10 @@ export default function BatchScheduleDrawer({
 
   const [checkedIds, setCheckedIds] = useState<string[]>([])
   const [visibility, setVisibility] = useState<PublishVisibility>('private')
+  const [scheduleMode, setScheduleMode] = useState<BatchScheduleMode>('fixed')
+  const [rotationSlots, setRotationSlots] = useState<string[]>(() => [...DEFAULT_ROTATION_SLOTS])
+  const [startSlotOffset, setStartSlotOffset] = useState(0)
+  const [slotOverrides, setSlotOverrides] = useState<Record<string, string>>({})
   const [startAt, setStartAt] = useState(defaultWhen)
   const [selectedWeekdays, setSelectedWeekdays] = useState<number[]>([1, 3, 5])
   const [tiktokConsent, setTiktokConsent] = useState(false)
@@ -166,6 +155,11 @@ export default function BatchScheduleDrawer({
     setError(null)
     setBatchState(null)
   }, [open, completedVariants])
+
+  useEffect(() => {
+    if (!open) return
+    setSlotOverrides({})
+  }, [open, activeProjectId])
 
   useEffect(() => {
     if (!open) return
@@ -202,52 +196,50 @@ export default function BatchScheduleDrawer({
     [completedVariants, checkedIds],
   )
 
+  const rotationValidation = useMemo(
+    () => (scheduleMode === 'rotating' ? validateRotationSlots(rotationSlots) : { ok: true }),
+    [scheduleMode, rotationSlots],
+  )
+
+  const safeOffset = rotationSlots.length > 0 ? Math.min(startSlotOffset, rotationSlots.length - 1) : 0
+
   const scheduleSlots = useMemo(() => {
-    const isos = nextMatchingSlots(startAt, selectedWeekdays, selectedVariants.length)
-    return selectedVariants.map((variant, idx) => ({
-      variant,
-      scheduledIso: isos[idx],
-    }))
-  }, [selectedVariants, startAt, selectedWeekdays])
-
-  const firstSlotIso = scheduleSlots[0]?.scheduledIso || startAt
-  const lastSlotIso = scheduleSlots[scheduleSlots.length - 1]?.scheduledIso || startAt
-
-  const preflight = useMemo(() => {
-    const firstCheck = validatePublishDraft({
-      platforms: connectors.selected,
-      visibility,
-      when: 'later',
-      scheduledAt: firstSlotIso,
-      tiktokConsent,
-      bskyConfigured: connectors.bskyConfigured,
-      zernioPlatforms: connectors.zernioPlatforms,
-      capabilities: connectors.capabilities,
+    const isos = nextMatchingSlots(startAt, selectedWeekdays, selectedVariants.length, {
+      mode: scheduleMode,
+      slotTimes: rotationSlots,
+      startSlotOffset: safeOffset,
     })
-    const lastCheck = validatePublishDraft({
-      platforms: connectors.selected,
-      visibility,
-      when: 'later',
-      scheduledAt: lastSlotIso,
-      tiktokConsent,
-      bskyConfigured: connectors.bskyConfigured,
-      zernioPlatforms: connectors.zernioPlatforms,
-      capabilities: connectors.capabilities,
+    const entries = selectedVariants.map((variant, idx) => {
+      const draft = drafts.find((d) => d.id === variant.draft_id)
+      const label = variant.post?.title || draft?.title || `#${idx + 1}`
+      return { item: variant, key: variantSlotKey(variant), label }
     })
-    const tooFarMap = new Map<string, number>()
-    for (const item of [...firstCheck.scheduleTooFarPlatforms, ...lastCheck.scheduleTooFarPlatforms]) {
-      tooFarMap.set(item.platform, item.maxWindowSec)
-    }
-    const scheduleTooFarPlatforms = Array.from(tooFarMap.entries()).map(([platform, maxWindowSec]) => ({
-      platform,
-      maxWindowSec,
-    }))
-    return {
-      ...firstCheck,
-      scheduleTooFarPlatforms,
-      ok: firstCheck.ok && scheduleTooFarPlatforms.length === 0,
-    }
-  }, [connectors.selected, connectors.bskyConfigured, connectors.zernioPlatforms, connectors.capabilities, visibility, firstSlotIso, lastSlotIso, tiktokConsent])
+    return resolveBatchSlots(entries, isos, slotOverrides)
+  }, [selectedVariants, drafts, startAt, selectedWeekdays, scheduleMode, rotationSlots, safeOffset, slotOverrides])
+
+  const preflight = useMemo(
+    () =>
+      validateBatchPreflight({
+        slots: scheduleSlots,
+        platforms: connectors.selected,
+        visibility,
+        tiktokConsent,
+        bskyConfigured: connectors.bskyConfigured,
+        zernioPlatforms: connectors.zernioPlatforms,
+        capabilities: connectors.capabilities,
+        rotationValidation,
+      }),
+    [
+      scheduleSlots,
+      connectors.selected,
+      connectors.bskyConfigured,
+      connectors.zernioPlatforms,
+      connectors.capabilities,
+      visibility,
+      tiktokConsent,
+      rotationValidation,
+    ],
+  )
 
   const toggleVariant = (id: string) => {
     setCheckedIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]))
@@ -278,7 +270,7 @@ export default function BatchScheduleDrawer({
         byChannel.set(ch, [...(byChannel.get(ch) || []), plat])
       }
 
-      for (const { variant, scheduledIso } of scheduleSlots) {
+      for (const { item: variant, effectiveIso: scheduledIso } of scheduleSlots) {
         const draft = drafts.find((d) => d.id === variant.draft_id)
         const job = jobs.find((j) => j.job_id === variant.render_job_id)
         const title = variant.post?.title || draft?.title || job?.title || ''
@@ -400,7 +392,9 @@ export default function BatchScheduleDrawer({
                     const draft = drafts.find((d) => d.id === v.draft_id)
                     const job = jobs.find((j) => j.job_id === v.render_job_id)
                     const checked = checkedIds.includes(v.id)
-                    const slot = scheduleSlots.find((s) => s.variant.id === v.id)
+                    const key = variantSlotKey(v)
+                    const slot = scheduleSlots.find((s) => s.key === key)
+                    const slotIssue = slot ? preflight.slotIssueByKey[slot.key] : undefined
                     const thumbUrl = v.cover ? studioApi.variantCover(projectId, v.id) : (job ? exportPoster(projectId, job) : '')
                     const dur = job?.result?.duration ? fmtDuration(job.result.duration) : ''
                     const aspectTag = job?.result?.width && job?.result?.height
@@ -408,17 +402,28 @@ export default function BatchScheduleDrawer({
                       : ''
                     const rawLabel = (!v.strategy_id || v.strategy_id === 'original') ? '' : strategyLabel(v.strategy_id)
                     const variantLabel = (!rawLabel || rawLabel === t('所选平台')) ? aspectTag : rawLabel
+                    const inputVal = slot
+                      ? (slot.isOverridden ? (slot.overrideRaw || '') : toDatetimeLocalValue(slot.autoIso))
+                      : ''
                     return (
-                      <button
+                      <div
                         key={v.id}
-                        type="button"
                         className={`ac-batch-var-item${checked ? ' is-checked' : ''}`}
-                        disabled={submitting}
-                        onClick={() => toggleVariant(v.id)}
+                        onClick={() => { if (!submitting) toggleVariant(v.id) }}
                       >
-                        <span className={`ac-batch-chk${checked ? ' is-checked' : ''}`} aria-hidden="true">
+                        <button
+                          type="button"
+                          className={`ac-batch-chk${checked ? ' is-checked' : ''}`}
+                          aria-pressed={checked}
+                          aria-label={v.post?.title || draft?.title || variantLabel || t('成片')}
+                          disabled={submitting}
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            toggleVariant(v.id)
+                          }}
+                        >
                           {checked ? '✓' : ''}
-                        </span>
+                        </button>
                         <span className="ac-batch-thumb">
                           {thumbUrl ? <img src={thumbUrl} alt="" onError={(e) => { e.currentTarget.style.display = 'none' }} /> : null}
                         </span>
@@ -430,10 +435,54 @@ export default function BatchScheduleDrawer({
                             {[variantLabel, dur].filter(Boolean).join(' · ')}
                           </span>
                         </span>
-                        <span className="ac-batch-slot-pill">
-                          {slot ? formatSlot(slot.scheduledIso) : '—'}
-                        </span>
-                      </button>
+                        {slot ? (
+                          <div className="ac-batch-slot-ctrl" onClick={(e) => e.stopPropagation()}>
+                            <div className="ac-batch-slot-row">
+                              <input
+                                type="datetime-local"
+                                className={`ac-batch-slot-input${slot.isOverridden ? ' is-overridden' : ''}${slotIssue ? ' is-invalid' : ''}`}
+                                aria-label={t('publish.batch.override_slot_aria', { clip: slot.label })}
+                                value={inputVal}
+                                disabled={submitting}
+                                onChange={(e) => {
+                                  const val = e.target.value
+                                  setSlotOverrides((cur) => ({ ...cur, [key]: val }))
+                                }}
+                              />
+                              {slot.isOverridden && (
+                                <button
+                                  type="button"
+                                  className="ac-batch-slot-reset"
+                                  disabled={submitting}
+                                  title={t('publish.batch.reset_override')}
+                                  onClick={() => {
+                                    setSlotOverrides((cur) => {
+                                      const next = { ...cur }
+                                      delete next[key]
+                                      return next
+                                    })
+                                  }}
+                                >
+                                  {t('publish.batch.reset_override')}
+                                </button>
+                              )}
+                            </div>
+                            {slotIssue && (
+                              <span className="ac-batch-slot-err">
+                                {slotIssue.kind === 'past'
+                                  ? t('publish.batch.slot_past_inline')
+                                  : slotIssue.kind === 'invalid'
+                                    ? t('publish.batch.slot_invalid_inline')
+                                    : slotIssue.kind === 'too_soon'
+                                      ? t('publish.batch.slot_too_soon_inline')
+                                      : t('publish.batch.slot_too_far_inline')}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="ac-batch-slot-pill">—</span>
+                        )}
+                      </div>
                     )
                   })}
                 </div>
@@ -465,6 +514,104 @@ export default function BatchScheduleDrawer({
               </div>
 
               <div className="ac-batch-field">
+                <div className="ac-batch-seg-row">
+                  <span className="ac-batch-sec-title">{t('publish.batch.schedule_mode')}</span>
+                  <Segmented
+                    size="sm"
+                    ariaLabel={t('publish.batch.schedule_mode')}
+                    value={scheduleMode}
+                    onChange={setScheduleMode}
+                    options={[
+                      { value: 'fixed', label: t('publish.batch.mode_fixed') },
+                      { value: 'rotating', label: t('publish.batch.mode_rotating') },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {scheduleMode === 'rotating' && (
+                <>
+                  <div className="ac-batch-field">
+                    <div className="ac-batch-sec-head">
+                      <span className="ac-batch-sec-title">{t('publish.batch.rotation_slots')}</span>
+                      <Btn
+                        size="sm"
+                        variant="text"
+                        disabled={submitting}
+                        onClick={() => setRotationSlots((cur) => [...cur, '12:00'])}
+                      >
+                        + {t('publish.batch.add_slot')}
+                      </Btn>
+                    </div>
+                    <div className="ac-batch-rot-list">
+                      {rotationSlots.map((slotVal, idx) => (
+                        <span key={idx} className="ac-batch-rot-chip">
+                          <input
+                            type="text"
+                            className="ac-batch-rot-input"
+                            aria-label={t('publish.batch.slot_index_aria', { index: idx + 1 })}
+                            value={slotVal}
+                            placeholder="HH:MM"
+                            disabled={submitting}
+                            onChange={(e) => {
+                              const nextVal = e.target.value
+                              setRotationSlots((cur) => cur.map((s, i) => (i === idx ? nextVal : s)))
+                            }}
+                          />
+                          {rotationSlots.length > 1 && (
+                            <button
+                              type="button"
+                              className="ac-batch-rot-rm"
+                              disabled={submitting}
+                              aria-label={t('publish.batch.remove_slot')}
+                              onClick={() => {
+                                setRotationSlots((cur) => {
+                                  if (cur.length <= 1) return cur
+                                  const next = cur.filter((_, i) => i !== idx)
+                                  setStartSlotOffset((off) => Math.min(off, next.length - 1))
+                                  return next
+                                })
+                              }}
+                            >
+                              ×
+                            </button>
+                          )}
+                        </span>
+                      ))}
+                    </div>
+                    {!rotationValidation.ok && (
+                      <span className="ac-batch-slot-err" role="alert">
+                        {rotationValidation.error === 'duplicate'
+                          ? t('publish.batch.slot_duplicate', { time: rotationValidation.duplicateValue || '' })
+                          : t('publish.batch.slot_format_invalid')}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="ac-batch-field">
+                    <div className="ac-batch-sec-head">
+                      <span className="ac-batch-sec-title">{t('publish.batch.start_slot_label')}</span>
+                    </div>
+                    <Select
+                      className="ac-cal-select"
+                      popupClassName="ac-cal-select-popup"
+                      popupMatchSelectWidth={false}
+                      style={{ width: '100%' }}
+                      aria-label={t('publish.batch.start_slot_label')}
+                      value={safeOffset}
+                      disabled={submitting}
+                      suffixIcon={<Icon.ChevronDown size={14} />}
+                      onChange={(val) => setStartSlotOffset(val)}
+                      options={rotationSlots.map((s, idx) => ({
+                        value: idx,
+                        label: `${idx + 1}. ${s}`,
+                      }))}
+                    />
+                  </div>
+                </>
+              )}
+
+              <div className="ac-batch-field">
                 <div className="ac-batch-sec-head">
                   <span className="ac-batch-sec-title">{t('publish.batch.start_time')}</span>
                 </div>
@@ -489,6 +636,11 @@ export default function BatchScheduleDrawer({
                     options={[{ value: 'private', label: t('仅自己') }, { value: 'public', label: t('公开') }]}
                   />
                 </div>
+                {visibility === 'private' && selectedVariants.length > 0 && (
+                  <div className="ac-batch-warn-note" role="status" style={{ marginTop: 6 }}>
+                    {t('publish.batch.private_schedule_warning')}
+                  </div>
+                )}
               </div>
 
               <div className="ac-batch-field">
@@ -560,7 +712,26 @@ export default function BatchScheduleDrawer({
                       </p>
                     </div>
                   )}
-                  {preflight.scheduleTooSoonPlatforms.length > 0 && (
+                  {preflight.slotIssues.map((issue) => (
+                    <div key={issue.key} className="publish-preflight-item">
+                      <p>
+                        {issue.kind === 'past'
+                          ? t('publish.batch.clip_slot_past', { clip: issue.label })
+                          : issue.kind === 'invalid'
+                            ? t('publish.batch.clip_slot_invalid', { clip: issue.label })
+                            : issue.kind === 'too_soon'
+                              ? t('publish.batch.clip_slot_too_soon', {
+                                  clip: issue.label,
+                                  platforms: (issue.platforms || []).map(platformLabel).join(' · '),
+                                })
+                              : t('publish.batch.clip_slot_too_far', {
+                                  clip: issue.label,
+                                  platforms: (issue.platforms || []).map(platformLabel).join(' · '),
+                                })}
+                      </p>
+                    </div>
+                  ))}
+                  {preflight.slotIssues.length === 0 && preflight.scheduleTooSoonPlatforms.length > 0 && (
                     <div className="publish-preflight-item">
                       <p>
                         {t('publish.composer.schedule_too_soon', {
@@ -569,7 +740,7 @@ export default function BatchScheduleDrawer({
                       </p>
                     </div>
                   )}
-                  {preflight.scheduleTooFarPlatforms.length > 0 && (
+                  {preflight.slotIssues.length === 0 && preflight.scheduleTooFarPlatforms.length > 0 && (
                     <div className="publish-preflight-item">
                       <p>
                         {t('publish.composer.schedule_too_far', {
