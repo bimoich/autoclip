@@ -309,18 +309,35 @@ def draft_lines(entries: list[dict[str, Any]], scenes: list[dict[str, Any]]) -> 
             if not text or end <= scene['start'] or start >= scene['end']:
                 continue
             from backend.services.studio.caption_layout import timed_screens, width
+            from backend.services.studio.speech_unit import trim_cue_to_window
+            words = entry.get('words') if isinstance(entry.get('words'), (list, tuple)) else None
+            if words and (start < scene['start'] or end > scene['end']):
+                text = trim_cue_to_window(text, start, end, scene['start'], scene['end'], words=words)
+                if not text:
+                    continue
+                start, end = max(start, scene['start']), min(end, scene['end'])
+                if end <= start:
+                    continue
             # Paragraph cues need pages on their source clock, just like landscape subtitles.
             # This also avoids silently losing their tail to PackagingCue's 600-character cap.
             pages = timed_screens(text, start, end, 24) if len(text) > 600 or (end - start > 8 and width(text) > 48) else [(start, end, text, '')]
             source_text = str(entry.get('source_text') or '').strip()
             for a, b, page, _ in pages:
-                a, b = max(a, scene['start']), min(b, scene['end'])
+                ca, cb = max(a, scene['start']), min(b, scene['end'])
                 # Silence-snapped cuts can overlap only the last few milliseconds of the
                 # previous question. Do not replay that entire row in captions or translation.
-                if b - a >= min(.15, (end - start) * .2):
-                    row = {'start': a, 'end': b, 'text': page.replace('\\N', ' ')}
-                    if source_text:
-                        row['source_text'] = source_text[:900]
+                if cb - ca >= min(.15, (end - start) * .2):
+                    page_text = page.replace('\\N', ' ')
+                    row_source = source_text
+                    if a < scene['start'] or b > scene['end']:
+                        page_text = trim_cue_to_window(page_text, a, b, scene['start'], scene['end'])
+                        if not page_text:
+                            continue
+                        if row_source:
+                            row_source = trim_cue_to_window(row_source, a, b, scene['start'], scene['end'])
+                    row = {'start': ca, 'end': cb, 'text': page_text}
+                    if row_source:
+                        row['source_text'] = row_source[:900]
                     lines.append(row)
     return lines
 

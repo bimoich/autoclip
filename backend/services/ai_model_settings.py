@@ -730,7 +730,7 @@ def public(settings: ModelSettings) -> dict:
             c['api_key_masked'] = str(status.get('account_label') or '')
         else:
             c['has_key'] = bool(key)
-            c['api_key_masked'] = (key[:3] + '…' + key[-3:]) if len(key) > 8 else ('••••' if key else '')
+            c['api_key_masked'] = '••••••••' if key else ''
     try:
         from backend.core.model_router import build_routing_summary
         value['routing_summary'] = build_routing_summary(settings)
@@ -801,12 +801,13 @@ def resolve_secret(connection: Connection, previous: ModelSettings | None = None
             or (old.provider, old.base_url, old.image_base_url) != (connection.provider, connection.base_url, connection.image_base_url)
         )
     )
-    if connection.api_key is None and old and old.api_key and changed:
+    incoming_key = None if (connection.api_key is not None and connection.api_key.strip() in {'••••••••', '••••'}) else connection.api_key
+    if incoming_key is None and old and old.api_key and changed:
         raise ValueError('服务地址已改变，请重新填写 API Key')
     if connection.http_headers is None and old and old.http_headers and changed:
         raise ValueError('服务地址已改变，请重新填写 HTTP Headers')
     return connection.model_copy(update={
-        'api_key': connection.api_key if connection.api_key is not None else old.api_key if old else '',
+        'api_key': incoming_key if incoming_key is not None else old.api_key if old else '',
         'http_headers': connection.http_headers if connection.http_headers is not None else old.http_headers if old else {},
     })
 
@@ -820,7 +821,7 @@ _EDITABLE_FIELDS = set(ModelSettings.model_fields) - {
 }
 
 
-def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> dict:
+def save(settings: ModelSettings, *, edited_fields: set[str] | None = None, system_update: bool = False) -> dict:
     with _lock:
         previous = for_editing()
         incoming = settings.model_dump()
@@ -836,10 +837,19 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
             c.id for c in settings.connections if c.api_key is None
         }
         disk_sealed = _raw_disk_sealed_keys(path())
+        prev_by_id = {c.id: c for c in previous.connections}
+        resolved_connections = prepare_connections_for_save(
+            [resolve_secret(c, previous) for c in settings.connections]
+        )
+        if not system_update:
+            # Clear stale quota_exhausted_at whenever the user explicitly supplies a new API key.
+            for conn in resolved_connections:
+                if conn.id not in incoming_key_omitted:
+                    prev_conn = prev_by_id.get(conn.id)
+                    if prev_conn is None or (conn.api_key or '') != (prev_conn.api_key or ''):
+                        conn.quota_exhausted_at = None
         resolved = settings.model_copy(update={
-            'connections': prepare_connections_for_save(
-                [resolve_secret(c, previous) for c in settings.connections]
-            ),
+            'connections': resolved_connections,
             'cover_choice_version': COVER_CHOICE_VERSION,
             'seen_notices': known_notices([*previous._migration_warnings, *settings.seen_notices, *previous.seen_notices]),
             'acked_catalog_version': max(settings.acked_catalog_version, previous.acked_catalog_version, current_catalog_version()),
@@ -876,9 +886,10 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
                 stream.write(target.read_bytes())
         resolved.revision = previous.revision + 1
         resolved.field_revisions = dict(previous.field_revisions)
-        for field in _EDITABLE_FIELDS:
-            if getattr(previous, field) != getattr(resolved, field):
-                resolved.field_revisions[field] = resolved.revision
+        if not system_update:
+            for field in _EDITABLE_FIELDS:
+                if getattr(previous, field) != getattr(resolved, field):
+                    resolved.field_revisions[field] = resolved.revision
         _atomic_write_json(
             target,
             _seal_connections_for_disk(
@@ -896,6 +907,11 @@ def save(settings: ModelSettings, *, edited_fields: set[str] | None = None) -> d
                 revision=resolved.revision,
             )
         except Exception:  # noqa: BLE001 - persistence remains authoritative if gate is unavailable
+            pass
+        try:
+            from backend.core.provider_failover import clear_bad_endpoint_cache
+            clear_bad_endpoint_cache()
+        except Exception:  # noqa: BLE001
             pass
         return public(resolved)
 
