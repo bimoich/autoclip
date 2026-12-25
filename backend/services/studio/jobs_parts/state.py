@@ -80,6 +80,9 @@ def _is_cancelled_record(record) -> bool:
     return False
 
 
+_CANCELLED_RENDER_JOBS: set[str] = set()
+
+
 def _is_cancelled_render_job(project_id: str, job_id: str) -> bool:
     """Return True if a queued render job was already cancelled before worker admission (#838)."""
     _j = jobs_facade()
@@ -113,6 +116,16 @@ def _is_stale_or_cancelled_production_task(project_id: str, identity, fn_name: s
         if variant is None or variant.get('status') != 'preparing':
             return True
         if prep_run_id and variant.get('preparation_run_id') != prep_run_id:
+            return True
+        return False
+    if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'rescreen':
+        run_id = identity[1]
+        analysis = data.get('analysis') if isinstance(data.get('analysis'), dict) else {}
+        if run_id and analysis.get('run_id') not in (None, run_id):
+            return True
+        if _j._is_cancelled_record(analysis):
+            return True
+        if analysis and analysis.get('status') not in ('running', 'queued'):
             return True
         return False
     if isinstance(identity, (tuple, list)) and len(identity) >= 3 and identity[0] == 'analysis' and identity[2] in ('production', 'screening'):
@@ -165,18 +178,19 @@ def _tracked(stage):
                 bind,
                 is_stopped,
             )
-            if project_id in _j._cancelled_projects or is_stopped(project_id):
-                if stage == 'render':
-                    admitted_job_id = (
-                        identity[1]
-                        if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'render'
-                        else (args[1] if len(args) >= 2 and isinstance(args[1], str) else kwargs.get('job_id'))
-                    )
-                    if admitted_job_id and _j._is_cancelled_render_job(project_id, admitted_job_id):
-                        return None
-                elif stage in ('production', 'screening'):
-                    if _j._is_stale_or_cancelled_production_task(project_id, identity, fn.__name__, args):
-                        return None
+            if stage in ('production', 'screening'):
+                if _j._is_stale_or_cancelled_production_task(project_id, identity, fn.__name__, args):
+                    return None
+            if stage == 'render':
+                admitted_job_id = (
+                    identity[1]
+                    if isinstance(identity, (tuple, list)) and len(identity) >= 2 and identity[0] == 'render'
+                    else (args[1] if len(args) >= 2 and isinstance(args[1], str) else kwargs.get('job_id'))
+                )
+                if admitted_job_id and admitted_job_id in _CANCELLED_RENDER_JOBS:
+                    return None
+                if is_stopped(project_id) and admitted_job_id and _j._is_cancelled_render_job(project_id, admitted_job_id):
+                    return None
             from backend.core import llm_telemetry
             from backend.core.desktop_env_guard import keep_awake
             from backend.core.job_budget import bound_clip_job
@@ -222,6 +236,9 @@ def _tracked(stage):
                     llm_usage.stage(stage),
                     llm_telemetry.track_run(),
                 ):
+                    if stage in ('production', 'screening'):
+                        if _j._is_stale_or_cancelled_production_task(project_id, identity, fn.__name__, args):
+                            return None
                     if identity and identity[0] == 'analysis':
                         _j._freeze_phase_identity(project_id)
                     try:
@@ -301,6 +318,8 @@ def cancel_project(project_id: str) -> dict:
                 if isinstance(job, dict) and job.get('status') in ('queued', 'running', 'preparing'):
                     job['status'] = 'cancelled'
                     job['error_code'] = 'cancelled'
+                    if job.get('job_id'):
+                        _CANCELLED_RENDER_JOBS.add(str(job['job_id']))
                     stopped = True
             for variant in data.get('output_variants') or []:
                 if isinstance(variant, dict) and variant.get('status') in ('queued', 'running', 'preparing'):
@@ -309,6 +328,8 @@ def cancel_project(project_id: str) -> dict:
                         continue
                     if variant.get('status') == 'preparing':
                         variant['needs_prepare'] = True
+                    if variant.get('render_job_id'):
+                        _CANCELLED_RENDER_JOBS.add(str(variant['render_job_id']))
                     variant['status'] = 'cancelled'
                     stopped = True
         try:
@@ -374,7 +395,11 @@ def _fail_generation(project_id, error, started, skipped, attempt_id=None, run_i
 
 def _sync_variant_status(project_id, job_id, status, error=None):
     _j = jobs_facade()
+    should_schedule_automotion = False
+
     def update(data):
+        nonlocal should_schedule_automotion
+        prev_gen_status = (data.get('generation') or {}).get('status') if isinstance(data.get('generation'), dict) else None
         changed = False
         if status in ('completed', 'failed'):
             for job in data.get('jobs', []):
@@ -393,8 +418,31 @@ def _sync_variant_status(project_id, job_id, status, error=None):
                 changed = True
         if changed:
             _j._finish_generation(data)
+            new_gen_status = (data.get('generation') or {}).get('status') if isinstance(data.get('generation'), dict) else None
+            if new_gen_status in ('completed', 'partial'):
+                # Fast zero-DB, zero-subprocess pre-filter: only offload to the background executor
+                # when at least one completed variant actually has a rendered MP4 on disk.
+                studio_out = _j.store.directory(project_id) / 'output' / 'studio'
+                for v in data.get('output_variants') or []:
+                    if not isinstance(v, dict) or v.get('status') != 'completed':
+                        continue
+                    rjid = str(v.get('render_job_id') or '').strip()
+                    if not rjid:
+                        continue
+                    am = v.get('automotion_beta')
+                    if isinstance(am, dict) and am.get('status') in ('running', 'enhanced'):
+                        continue
+                    if (studio_out / f'{rjid}.mp4').is_file():
+                        should_schedule_automotion = True
+                        break
     _j.store.change(project_id, update)
     _j.sync_project_completion(project_id)
+    if should_schedule_automotion:
+        try:
+            # Offload to dedicated single-concurrency executor so render_executor never blocks on preflight/probe_cv2.
+            _j.automotion_auto_executor.submit(_j.schedule_progressive_automotion, project_id)
+        except Exception as exc:  # noqa: BLE001 - progressive AutoMotion must never affect delivered originals
+            logger.debug('Progressive AutoMotion dispatch skipped on %s (%s)', project_id, type(exc).__name__)
 
 
 def _finish_generation(data):
