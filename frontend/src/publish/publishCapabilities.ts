@@ -25,6 +25,7 @@ function buildFallbackCapabilities(): CapabilityRegistry {
     upload_post: {},
     bilibili: {},
     bluesky: {},
+    youtube_direct: {},
     local_launcher: {},
   }
 
@@ -89,6 +90,18 @@ function buildFallbackCapabilities(): CapabilityRegistry {
     title_max_len: 300,
   }
 
+  registry.youtube_direct.youtube = {
+    platform: 'youtube',
+    channel: 'youtube_direct',
+    supports_private: true,
+    supports_schedule: true,
+    min_schedule_lead_sec: DEFAULT_MIN_LEAD_SEC,
+    max_schedule_window_sec: null,
+    supported_aspects: ALL_ASPECTS,
+    requires_consent: false,
+    title_max_len: 100,
+  }
+
   const domesticSpecs: Array<[string, number]> = [
     ['douyin', 55],
     ['xiaohongshu', 20],
@@ -121,11 +134,12 @@ export function normalizePlatformKey(platform: string): string {
 
 export function resolveChannelForPlatform(
   platform: string,
-  opts: { bskyConfigured?: boolean; zernioPlatforms?: string[] } = {},
+  opts: { bskyConfigured?: boolean; zernioPlatforms?: string[]; ytDirectConfigured?: boolean } = {},
 ): string {
   const norm = normalizePlatformKey(platform)
   if (norm === 'bilibili') return 'bilibili'
   if (norm === 'bluesky' && opts.bskyConfigured) return 'bluesky'
+  if (norm === 'youtube' && opts.ytDirectConfigured) return 'youtube_direct'
   if (opts.zernioPlatforms?.includes(norm)) return 'zernio'
   return 'upload_post'
 }

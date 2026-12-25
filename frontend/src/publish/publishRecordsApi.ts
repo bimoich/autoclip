@@ -53,6 +53,7 @@ export interface BatchScheduleItemInput {
   aspect?: string | null
   tiktok_consent?: boolean
   tid?: number | null
+  extra?: Record<string, unknown>
 }
 
 export interface BatchScheduleResponse {

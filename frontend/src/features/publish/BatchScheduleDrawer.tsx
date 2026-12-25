@@ -266,6 +266,7 @@ export default function BatchScheduleDrawer({
         const ch = resolveChannelForPlatform(plat, {
           bskyConfigured: connectors.bskyConfigured,
           zernioPlatforms: connectors.zernioPlatforms,
+          ytDirectConfigured: connectors.ytDirectConfigured,
         })
         byChannel.set(ch, [...(byChannel.get(ch) || []), plat])
       }
@@ -298,6 +299,9 @@ export default function BatchScheduleDrawer({
             aspect,
             tiktok_consent: tiktokConsent,
             tid: channel === 'bilibili' ? connectors.biliTid : undefined,
+            extra: channel === 'youtube_direct' && connectors.ytChannelId
+              ? { youtube_channel_id: connectors.ytChannelId }
+              : undefined,
           })
         }
       }
@@ -671,6 +675,29 @@ export default function BatchScheduleDrawer({
                   })}
                 </div>
               </div>
+
+              {connectors.selected.includes('youtube') && connectors.ytDirectConfigured && connectors.ytDirectChannels.length > 0 && (
+                <div className="ac-batch-field">
+                  <div className="ac-batch-sec-head">
+                    <span className="ac-batch-sec-title">{t('publish.connectors.yt_channel_select_label')}</span>
+                  </div>
+                  <Select
+                    className="ac-cal-select"
+                    popupClassName="ac-cal-select-popup"
+                    popupMatchSelectWidth={false}
+                    style={{ width: '100%' }}
+                    aria-label={t('publish.connectors.yt_channel_select_label')}
+                    value={connectors.ytChannelId}
+                    disabled={submitting}
+                    suffixIcon={<Icon.ChevronDown size={14} />}
+                    onChange={(val) => connectors.setYtChannelId(val)}
+                    options={connectors.ytDirectChannels.map((ch) => ({
+                      value: ch.channel_id,
+                      label: ch.channel_title || ch.channel_id,
+                    }))}
+                  />
+                </div>
+              )}
 
               {preflight.needsTiktokConsent && (
                 <label className="studio-branding-option">

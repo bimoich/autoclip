@@ -492,6 +492,23 @@ def batch_schedule_items(items: list[dict[str, Any]]) -> dict[str, Any]:
                     tid=int(item.get("tid") or 21),
                 )
             )
+        if channel == "youtube_direct":
+            from backend.services import youtube_publisher as yt
+            return yt.publish_clip(
+                yt.YouTubePublishRequest(
+                    project_id=str(item["project_id"]),
+                    clip_id=str(item["clip_id"]),
+                    platforms=platforms or ["youtube"],
+                    preset=item.get("preset"),
+                    output_variant_id=item.get("output_variant_id"),
+                    title=item.get("title"),
+                    description=item.get("description"),
+                    scheduled_date=item.get("scheduled_date"),
+                    timezone=item.get("timezone"),
+                    visibility=visibility,
+                    extra=dict(item.get("extra") or {}),
+                )
+            )
         raise PublishValidationError("unsupported_channel", f"不支持批量排期通道: {channel}")
 
     return get_publish_runner().start_batch_schedule(items, _dispatch_one)
