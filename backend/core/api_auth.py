@@ -209,6 +209,13 @@ class ApiTokenAuthMiddleware:
             await self.app(scope, receive, send)
             return
 
+        # When fork's Remote Access is enabled, delegate non-loopback auth to RemoteAuthMiddleware.
+        from backend.core.remote_auth import is_remote_access_enabled
+
+        if is_remote_access_enabled():
+            await self.app(scope, receive, send)
+            return
+
         await self._reject(
             scope,
             receive,
