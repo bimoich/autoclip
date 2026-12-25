@@ -12,6 +12,7 @@ import { diagnoseInsteadOfRetry, pageFailureAction, presentedFailure, RECHARGE_L
 import { countPreservedResults, presentFailure, resolveFailureCause } from './failurePresentation'
 import { openExternalLink } from '../../utils/externalLinks'
 import { trackSponsorLinkOpened } from '../../analytics/events'
+import { recordRecentFailure } from '../../analytics/feedbackDraft'
 import { hasTrackingParam } from '../../analytics/trackingUrl'
 import DiagnosePanel from './DiagnosePanel'
 import SwitchModelDialog from './SwitchModelDialog'
@@ -170,6 +171,10 @@ export default function StudioResults({ project, onReload }: { project: Project;
     if (step.failed) setLiveFailure(true)
   }, [project.id, taskFailed])
   const failedCode = workspace.analysis?.error_code || workspace.generation?.error_code
+  const failedStage = workspace.analysis?.failure_stage || workspace.analysis?.phase || undefined
+  useEffect(() => {
+    if (taskFailed && failedCode) recordRecentFailure(failedCode, failedStage)
+  }, [taskFailed, failedCode, failedStage])
   const sourceUnusable = workspace.analysis?.status === 'failed' && sourceFailure(failedCode)
   const cookieRecovery = workspace.analysis?.status === 'failed' && browserCookieRecovery(failedCode, workspace.analysis?.error)
   // the generation status covers this round only; earlier rounds' failures stay listed (count from settle)
@@ -553,6 +558,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
         <b>{t(detailView.status)}</b>
         <p className="ac-failure-reason">{detailView.step ? <>{t(detailView.step)}：{t(detailView.reason)}</> : t(detailView.reason)}</p>
         <p className="ac-failure-outcome">{t(detailView.outcome, { count: preservedCount })}</p>
+        {cookieRecovery && <p className="ac-note" data-testid="source-blocked-not-ai-hint">{t('studio.source_blocked.not_ai_hint')}</p>}
         {failureBilling && <p className="studio-billing">{t(failureBilling)}</p>}
         {showSponsorRechargeHint && <p className="ac-note ac-note--warn" data-testid="quota-recharge-resume-hint">{t('quota.recharge_resume_hint')}</p>}
         <div className="studio-actions">
@@ -567,6 +573,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
             if (action.id === 'switch_model') { setSwitchOpen(true); return }
             void act('retry-analysis', async () => { await studioApi.retry(project.id, { retry_kind: 'same' }) })
           }}>{t(resumePoint?.label || detailView.primary.label)}</Btn>}
+          {cookieRecovery && <Btn disabled={!!busy} data-testid="source-blocked-upload-local-btn" onClick={() => navigate('/?source=file')}>{t('studio.source_blocked.upload_local')}</Btn>}
           {rechargeUrl && <Btn disabled={!!busy} data-testid="studio-quota-recharge-btn" onClick={() => {
             if (rawFailureAction.kind === 'recharge') {
               trackSponsorLinkOpened({
@@ -591,7 +598,7 @@ export default function StudioResults({ project, onReload }: { project: Project;
         </div>
       </div>}
       {error && <div className="ac-empty"><b>{t("成片草稿加载失败")}</b>{t(error)}<Btn onClick={refresh}>{t("重试")}</Btn></div>}
-      <div className="ac-grid-3 studio-result-grid">{(rescreenPrepend ? variants : [...variants].sort((a, b) => Number(a.status === 'on_demand') - Number(b.status === 'on_demand'))).map(variant => <OutputVariantCard key={variant.id} projectId={project.id} variant={variant} draft={variantDraft(variant.draft_id)} job={variantJob(variant.render_job_id)} billable={billable > 0} producing={busy === `produce-${variant.id}`} retrying={busy === `retry-${variant.id}`} recommendation={{ recommended_template: workspace.generation?.recommended_template, accepted_recommendation: workspace.generation?.accepted_recommendation }} onRefresh={refresh} onRetry={()=>act(`retry-${variant.id}`, async()=>{await studioApi.retryOutputVariant(project.id, variant.id)})} onProduce={()=>act(`produce-${variant.id}`, async()=>{await studioApi.produceOutputVariant(project.id, variant.id, variant.strategy_id)})}/>)}{visibleStandaloneDrafts.map(d => <DraftResultCard key={d.id} projectId={project.id} draft={d} jobs={workspace.jobs}
+      <div className="ac-grid-3 studio-result-grid">{(rescreenPrepend ? variants : [...variants].sort((a, b) => Number(a.status === 'on_demand') - Number(b.status === 'on_demand'))).map(variant => <OutputVariantCard key={variant.id} projectId={project.id} variant={variant} draft={variantDraft(variant.draft_id)} job={variantJob(variant.render_job_id)} billable={billable > 0} producing={busy === `produce-${variant.id}`} retrying={busy === `retry-${variant.id}`} autoMotionQueued={Boolean(workspace.generation?.automotion_auto_pending_ids?.includes(variant.id))} recommendation={{ recommended_template: workspace.generation?.recommended_template, accepted_recommendation: workspace.generation?.accepted_recommendation }} onRefresh={refresh} onRetry={()=>act(`retry-${variant.id}`, async()=>{await studioApi.retryOutputVariant(project.id, variant.id)})} onProduce={()=>act(`produce-${variant.id}`, async()=>{await studioApi.produceOutputVariant(project.id, variant.id, variant.strategy_id)})}/>)}{visibleStandaloneDrafts.map(d => <DraftResultCard key={d.id} projectId={project.id} draft={d} jobs={workspace.jobs}
         onEdit={()=>navigate(`/project/${project.id}/studio/${d.id}`)} allowExport={!hideLegacy} onExport={()=>{ noteLegacy('export_confirm'); setExporting(d) }} onHistory={()=>setHistory(true)} />)}</div>
       {project.status!=='processing'&&!project.clipsIncomplete&&!loading&&!error&&!taskFailed&&workspace.generation?.status!=='rendering'&&!variants.length&&!workspace.drafts.length&&!project.clips?.length&&!project.collections?.length&&workspace.analysis?.status!=='running'&&!sourceUnusable&&!cookieRecovery&&<div className="ac-empty"><b>{t("暂时没有可用成片")}</b>{managed?t("可以重试，或修改制作方案。"):t("可调整最低评分后重试内容处理。")}</div>}
     </Section>}
