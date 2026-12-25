@@ -217,6 +217,14 @@ test('HomeStyleCurtainWall: remote tile requires explicit download button click 
       }))
     })
 
+    // Collapsed by default — stage is hidden until toggled open
+    assert.equal(host.querySelector('.ac-glass-stream__stage'), null, 'styles library starts collapsed by default')
+    const toggleBtn = host.querySelector('[data-testid="home-wall-toggle-btn"]')
+    assert.ok(toggleBtn, 'collapsible toggle button renders')
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'false')
+    await React.act(async () => { toggleBtn.click() })
+    assert.equal(toggleBtn.getAttribute('aria-expanded'), 'true')
+
     // Clicking the remote tile container itself must NOT trigger install
     const remoteTile = host.querySelector('[data-style-id="depth_cut"][data-installed="false"]')
     assert.ok(remoteTile, 'remote tile renders')

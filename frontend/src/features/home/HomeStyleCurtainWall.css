@@ -11,6 +11,47 @@
   background: transparent;
 }
 
+.ac-glass-stream.is-collapsed {
+  padding: 4px 0 4px;
+}
+
+.ac-glass-stream.is-collapsed .ac-glass-stream__bar {
+  padding-bottom: 0;
+}
+
+.ac-glass-stream__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  padding: 2px 4px 2px 0;
+  color: var(--ac-ink);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: opacity 150ms ease;
+}
+
+.ac-glass-stream__toggle:hover {
+  opacity: 0.76;
+}
+
+.ac-glass-stream__toggle strong {
+  color: var(--ac-ink);
+  font-weight: 700;
+  font-size: 13.5px;
+  letter-spacing: -0.01em;
+}
+
+.ac-glass-stream__chevron {
+  color: var(--ac-muted);
+  transition: transform 180ms ease;
+}
+
+.ac-glass-stream__chevron.is-open {
+  transform: rotate(180deg);
+}
+
 .ac-home-curtain--welcome .ac-glass-stream {
   margin-top: 44px;
 }

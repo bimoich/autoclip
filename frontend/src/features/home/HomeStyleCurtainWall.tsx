@@ -286,16 +286,19 @@ export default function HomeStyleCurtainWall({
   onOpenClone,
   onOpenAllStyles,
   clonerEnabled = true,
+  defaultExpanded = false,
 }: {
   selectedId: string | undefined
   onSelect: (id: HtmlTemplateChoice) => void
   onOpenClone: () => void
   onOpenAllStyles?: () => void
   clonerEnabled?: boolean
+  defaultExpanded?: boolean
 }) {
   useTranslation()
   const locale = getLocale()
   const { items } = useTemplateCatalog()
+  const [expanded, setExpanded] = useState(defaultExpanded)
   const [hoveredKey, setHoveredKey] = useState<string | null>(null)
   const [installingId, setInstallingId] = useState<string | null>(null)
   const videosRef = useRef<Record<string, HTMLVideoElement | null>>({})
@@ -676,14 +679,31 @@ export default function HomeStyleCurtainWall({
 
   return (
     <section
-      className="ac-glass-stream"
+      className={`ac-glass-stream${expanded ? '' : ' is-collapsed'}`}
       aria-label={t('styles_lib.title')}
       data-testid="home-style-curtain-wall"
+      data-expanded={expanded ? 'true' : 'false'}
     >
       <div className="ac-glass-stream__bar">
-        <div className="ac-glass-stream__label">
+        <button
+          type="button"
+          className="ac-glass-stream__toggle"
+          aria-expanded={expanded}
+          data-testid="home-wall-toggle-btn"
+          onClick={() => setExpanded(v => !v)}
+        >
           <strong>{t('styles_lib.title')}</strong>
-        </div>
+          <svg
+            className={`ac-glass-stream__chevron${expanded ? ' is-open' : ''}`}
+            width="14"
+            height="14"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </button>
         <div className="ac-glass-stream__links">
           {clonerEnabled && (
             <button
@@ -708,20 +728,22 @@ export default function HomeStyleCurtainWall({
         </div>
       </div>
 
-      <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.title')}>
-        <div className="ac-glass-stream__lane">
-          <div className="ac-glass-stream__row ac-glass-stream__row--r1">
-            {row1.map(entry => renderTile(entry, false))}
-            {row1.map(entry => renderTile(entry, true))}
+      {expanded && (
+        <div className="ac-glass-stream__stage" role="listbox" aria-label={t('styles_lib.title')}>
+          <div className="ac-glass-stream__lane">
+            <div className="ac-glass-stream__row ac-glass-stream__row--r1">
+              {row1.map(entry => renderTile(entry, false))}
+              {row1.map(entry => renderTile(entry, true))}
+            </div>
+          </div>
+          <div className="ac-glass-stream__lane">
+            <div className="ac-glass-stream__row ac-glass-stream__row--r2">
+              {row2.map(entry => renderTile(entry, false))}
+              {row2.map(entry => renderTile(entry, true))}
+            </div>
           </div>
         </div>
-        <div className="ac-glass-stream__lane">
-          <div className="ac-glass-stream__row ac-glass-stream__row--r2">
-            {row2.map(entry => renderTile(entry, false))}
-            {row2.map(entry => renderTile(entry, true))}
-          </div>
-        </div>
-      </div>
+      )}
     </section>
   )
 }
