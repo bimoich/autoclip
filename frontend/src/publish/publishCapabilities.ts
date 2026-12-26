@@ -168,6 +168,7 @@ export interface PublishDraftValidationInput {
   tiktokConsent?: boolean
   bskyConfigured?: boolean
   zernioPlatforms?: string[]
+  ytDirectConfigured?: boolean
   capabilities?: CapabilityRegistry
   nowMs?: number
 }
@@ -205,6 +206,7 @@ export function validatePublishDraft(input: PublishDraftValidationInput): Publis
     const channel = resolveChannelForPlatform(plat, {
       bskyConfigured: input.bskyConfigured,
       zernioPlatforms: input.zernioPlatforms,
+      ytDirectConfigured: input.ytDirectConfigured,
     })
     const cap = lookupCapability(input.capabilities, channel, plat)
 

@@ -20,13 +20,15 @@ def _now_iso() -> str:
 
 def _infer_channel(raw: dict[str, Any]) -> str:
     prov = str(raw.get("channel") or raw.get("provider") or "").strip().lower()
-    if prov in {"upload_post", "zernio", "bilibili", "bluesky", "local_launcher"}:
+    if prov in {"upload_post", "zernio", "bilibili", "bluesky", "local_launcher", "youtube_direct"}:
         return prov
     plats = [str(p).lower() for p in (raw.get("platforms") or [])]
     if plats == ["bilibili"]:
         return "bilibili"
     if plats == ["bluesky"] and raw.get("uri"):
         return "bluesky"
+    if raw.get("video_id") and str(raw.get("request_id") or "").startswith("yt_"):
+        return "youtube_direct"
     if raw.get("post_id") and not raw.get("job_id"):
         return "zernio"
     return "upload_post"
@@ -96,7 +98,7 @@ def normalize_record(raw: dict[str, Any], *, project_id: str, project_name: str 
     channel = _infer_channel(raw)
     scheduled_at = raw.get("scheduled_at") or raw.get("scheduled_date") or None
     mode = str(raw.get("mode") or ("scheduled" if scheduled_at else "instant"))
-    visibility = str(raw.get("visibility") or "private")
+    visibility = str(raw.get("visibility") or raw.get("privacy_status") or "private")
     results = _normalize_results(raw)
     status = _derive_overall_status(str(raw.get("status") or ("scheduled" if scheduled_at else "submitted")), results)
     platforms = [r["platform"] for r in results] or [str(p).lower() for p in (raw.get("platforms") or [])]
@@ -308,6 +310,9 @@ def cancel_unified_record(record_id: str, *, project_id: str | None = None) -> d
     if channel == "upload_post":
         from backend.services import upload_post_publisher as up
         return up.cancel_record(pid, record_id)
+    if channel == "youtube_direct":
+        from backend.services import youtube_publisher as yt
+        return yt.cancel_scheduled(pid, record_id)
     raise PublishValidationError("cancel_unsupported", f"通道 {channel} 不支持取消排期")
 
 
@@ -404,6 +409,26 @@ def retry_record(
         )
         return {"ok": True, "record_id": record_id, "channel": channel, "platforms": ["bluesky"], **started}
 
+    if channel == "youtube_direct":
+        from backend.services import youtube_publisher as yt
+        extra = dict(raw.get("extra") or {})
+        if raw.get("channel_id") and "youtube_channel_id" not in extra:
+            extra["youtube_channel_id"] = raw["channel_id"]
+        started = yt.start_publish(
+            yt.YouTubePublishRequest(
+                project_id=pid,
+                clip_id=norm["clip_id"],
+                platforms=target_platforms or ["youtube"],
+                preset=raw.get("preset") or None,
+                output_variant_id=norm["output_variant_id"],
+                title=norm["title"] or None,
+                description=raw.get("description") or None,
+                visibility=norm["visibility"],
+                extra=extra,
+            )
+        )
+        return {"ok": True, "record_id": record_id, "channel": channel, "platforms": ["youtube"], **started}
+
     raise PublishValidationError("retry_unsupported", f"通道 {channel} 不支持自动重试")
 
 
@@ -494,7 +519,7 @@ def batch_schedule_items(items: list[dict[str, Any]]) -> dict[str, Any]:
             )
         if channel == "youtube_direct":
             from backend.services import youtube_publisher as yt
-            return yt.publish_clip(
+            return yt.upload_video(
                 yt.YouTubePublishRequest(
                     project_id=str(item["project_id"]),
                     clip_id=str(item["clip_id"]),

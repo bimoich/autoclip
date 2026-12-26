@@ -284,6 +284,7 @@ export function validateBatchPreflight(input: {
   tiktokConsent?: boolean
   bskyConfigured?: boolean
   zernioPlatforms?: string[]
+  ytDirectConfigured?: boolean
   capabilities?: CapabilityRegistry
   nowMs?: number
   rotationValidation?: RotationSlotsValidation
@@ -297,6 +298,7 @@ export function validateBatchPreflight(input: {
     tiktokConsent: input.tiktokConsent,
     bskyConfigured: input.bskyConfigured,
     zernioPlatforms: input.zernioPlatforms,
+    ytDirectConfigured: input.ytDirectConfigured,
     capabilities: input.capabilities,
     nowMs,
   })
@@ -328,6 +330,7 @@ export function validateBatchPreflight(input: {
       tiktokConsent: input.tiktokConsent,
       bskyConfigured: input.bskyConfigured,
       zernioPlatforms: input.zernioPlatforms,
+      ytDirectConfigured: input.ytDirectConfigured,
       capabilities: input.capabilities,
       nowMs,
     })

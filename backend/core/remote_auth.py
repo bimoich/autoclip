@@ -26,6 +26,7 @@ from urllib.parse import urlsplit
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from backend.core.api_auth import is_loopback_client
 from backend.core.local_origin_guard import LOCAL_HOSTNAMES, _header, _hostname
 from backend.core.path_utils import get_data_directory
 from backend.services.publish_common import read_secret_json, write_secret_json
@@ -205,6 +206,11 @@ class RemoteAuthMiddleware:
             await self.app(scope, receive, send)
             return
 
+        env_token = os.getenv("AUTOCLIP_REMOTE_TOKEN", "").strip()
+        if not env_token and not is_remote_access_enabled():
+            await self.app(scope, receive, send)
+            return
+
         expected_token = get_remote_token()
         if not expected_token:
             await self.app(scope, receive, send)
@@ -218,7 +224,13 @@ class RemoteAuthMiddleware:
         host = _header(scope, b"host")
         forwarded_for = _header(scope, b"x-forwarded-for").strip()
         cf_connecting_ip = _header(scope, b"cf-connecting-ip").strip()
-        if host and _hostname(host) in LOCAL_HOSTNAMES and not forwarded_for and not cf_connecting_ip:
+        if (
+            is_loopback_client(scope)
+            and host
+            and _hostname(host) in LOCAL_HOSTNAMES
+            and not forwarded_for
+            and not cf_connecting_ip
+        ):
             await self.app(scope, receive, send)
             return
 

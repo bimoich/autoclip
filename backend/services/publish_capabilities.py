@@ -68,6 +68,7 @@ def _build_registry() -> dict[str, dict[str, PlatformCapability]]:
         "upload_post": {},
         "bilibili": {},
         "bluesky": {},
+        "youtube_direct": {},
         "local_launcher": {},
     }
 
@@ -129,6 +130,18 @@ def _build_registry() -> dict[str, dict[str, PlatformCapability]]:
         supported_aspects=_ALL_ASPECTS,
         requires_consent=False,
         title_max_len=300,
+    )
+
+    registry["youtube_direct"]["youtube"] = PlatformCapability(
+        platform="youtube",
+        channel="youtube_direct",
+        supports_private=True,
+        supports_schedule=True,
+        min_schedule_lead_sec=_DEFAULT_MIN_LEAD,
+        max_schedule_window_sec=None,
+        supported_aspects=_ALL_ASPECTS,
+        requires_consent=False,
+        title_max_len=100,
     )
 
     for plat, aspects, title_max in (

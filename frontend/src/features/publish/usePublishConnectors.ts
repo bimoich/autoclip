@@ -164,7 +164,11 @@ export function usePublishConnectors({
   const chooseUser = (next: string) => {
     setUser(next)
     const nextUpConnected = profiles.find((p) => p.username === next)?.connected_platforms || []
-    const combined = Array.from(new Set([...zernioPlatforms, ...nextUpConnected]))
+    const combined = Array.from(new Set([
+      ...zernioPlatforms,
+      ...nextUpConnected,
+      ...(ytDirectConfigured ? ['youtube'] : []),
+    ]))
     const nextDest = Array.from(new Set([
       ...publishDestinations(combined, biliConfigured),
       ...(bskyConfigured ? ['bluesky'] : []),
