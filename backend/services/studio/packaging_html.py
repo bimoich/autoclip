@@ -894,6 +894,22 @@ async def _playwright_frames(template: str, fill: dict, frame_count: int, fps: i
                 await page.route('**/_shared/*', _fallback_shared)
                 await page.goto(page_url)
                 await page.evaluate('(fill) => window.setData(fill)', effective_fill)
+                watermark_cfg = effective_fill.get('brand_watermark')
+                if isinstance(watermark_cfg, dict):
+                    await page.evaluate(
+                        '''(wm) => {
+                          const el = document.getElementById('brand');
+                          if (!el) return;
+                          const text = (wm.text || '').trim();
+                          if (!wm.enabled || !text) {
+                            el.style.display = 'none';
+                            el.textContent = '';
+                          } else {
+                            el.textContent = text;
+                          }
+                        }''',
+                        watermark_cfg,
+                    )
                 from backend.services.studio.caption_appearance import build_html_caption_css
                 appearance_css = build_html_caption_css(effective_fill.get('caption_appearance'))
                 if appearance_css:
@@ -1264,6 +1280,15 @@ def prepare_overlay(project_id: str, template: str, packaging, duration: float, 
             **fill,
             'automotion_intervals': _normalize_automotion_intervals(automotion_intervals),
         }
+    try:
+        from backend.services import output_branding
+        branding = output_branding.load_settings()
+        fill['brand_watermark'] = {
+            'enabled': bool(branding.watermark_enabled),
+            'text': str(branding.watermark_text or '').strip()[:60],
+        }
+    except Exception:  # noqa: BLE001
+        pass
     dest = (
         overlay_cache_path(project_id, template, fill, frames=frames, entry=entry)
         if entry != 'index.html'

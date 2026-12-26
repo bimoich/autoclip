@@ -310,8 +310,9 @@ export interface LabsSettingsResponse extends LabsSettings {
 }
 
 export const settingsApi = {
-  getOutputBranding: (): Promise<{ enabled: boolean }> => api.get('/settings/output-branding'),
-  setOutputBranding: (enabled: boolean): Promise<{ enabled: boolean }> => api.put('/settings/output-branding', { enabled }),
+  getOutputBranding: (): Promise<{ enabled: boolean; watermark_enabled?: boolean; watermark_text?: string }> => api.get('/settings/output-branding'),
+  setOutputBranding: (payload: boolean | { enabled: boolean; watermark_enabled?: boolean; watermark_text?: string }): Promise<{ enabled: boolean; watermark_enabled?: boolean; watermark_text?: string }> =>
+    api.put('/settings/output-branding', typeof payload === 'boolean' ? { enabled: payload } : payload),
   getOutputCaptions: (): Promise<{ enabled: boolean }> => api.get('/settings/output-captions'),
   setOutputCaptions: (enabled: boolean): Promise<{ enabled: boolean }> => api.put('/settings/output-captions', { enabled }),
   getAutoMotion: (): Promise<{ auto_motion_mode: 'top1' | 'all' | 'off' }> => api.get('/settings/automotion'),

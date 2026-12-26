@@ -3453,5 +3453,9 @@
   "settings.runtimes.packaging_title": "Dinamik paketleme oluşturucu",
   "settings.runtimes.packaging_hint": "HTML paketleme şablonlarını ve hareketli grafikleri oluşturmak için kullanılır.",
   "settings.runtimes.installed": "Kurulu",
-  "settings.runtimes.install_btn": "Kur"
+  "settings.runtimes.install_btn": "Kur",
+  "settings.branding.watermark_label": "Show clip watermark",
+  "settings.branding.watermark_hint": "Display custom text on rendered clip templates (e.g. your channel name). Turn off to hide it completely.",
+  "settings.branding.watermark_placeholder": "e.g. Made with AutoClip or your channel name",
+  "settings.branding.watermark_text_aria": "Clip watermark text"
 }

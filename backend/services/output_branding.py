@@ -34,6 +34,8 @@ _cache_lock = threading.Lock()
 class BrandingSettings(BaseModel):
     model_config = ConfigDict(extra='forbid')
     enabled: StrictBool = True
+    watermark_enabled: StrictBool = True
+    watermark_text: str = 'Made with AutoClip'
 
 
 def settings_path() -> Path:

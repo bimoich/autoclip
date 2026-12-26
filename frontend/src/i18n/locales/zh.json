@@ -3453,5 +3453,9 @@
   "settings.runtimes.packaging_title": "动态包装渲染环境",
   "settings.runtimes.packaging_hint": "用于渲染 HTML 包装模板与动态图解。",
   "settings.runtimes.installed": "已安装",
-  "settings.runtimes.install_btn": "一键安装"
+  "settings.runtimes.install_btn": "一键安装",
+  "settings.branding.watermark_label": "显示成片水印文字",
+  "settings.branding.watermark_hint": "在渲染模板中显示自定义文字（如频道名）；关闭后将完全隐藏。",
+  "settings.branding.watermark_placeholder": "例如 Made with AutoClip 或你的频道名",
+  "settings.branding.watermark_text_aria": "成片水印文字"
 }

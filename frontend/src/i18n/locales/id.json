@@ -3453,5 +3453,9 @@
   "settings.runtimes.packaging_title": "Perender pengemasan dinamis",
   "settings.runtimes.packaging_hint": "Digunakan untuk merender templat HTML dan grafik gerak.",
   "settings.runtimes.installed": "Terpasang",
-  "settings.runtimes.install_btn": "Pasang"
+  "settings.runtimes.install_btn": "Pasang",
+  "settings.branding.watermark_label": "Tampilkan watermark clip",
+  "settings.branding.watermark_hint": "Tampilkan teks custom di template clip (mis. nama channel Anda). Matikan untuk menyembunyikannya.",
+  "settings.branding.watermark_placeholder": "mis. Made with AutoClip atau nama channel Anda",
+  "settings.branding.watermark_text_aria": "Teks watermark clip"
 }

@@ -3453,5 +3453,9 @@
   "settings.runtimes.packaging_title": "動態包裝算繪環境",
   "settings.runtimes.packaging_hint": "用於算繪 HTML 包裝範本與動態圖解。",
   "settings.runtimes.installed": "已安裝",
-  "settings.runtimes.install_btn": "一鍵安裝"
+  "settings.runtimes.install_btn": "一鍵安裝",
+  "settings.branding.watermark_label": "顯示成片浮水印文字",
+  "settings.branding.watermark_hint": "在渲染模板中顯示自訂文字（如頻道名）；關閉後將完全隱藏。",
+  "settings.branding.watermark_placeholder": "例如 Made with AutoClip 或你的頻道名",
+  "settings.branding.watermark_text_aria": "成片浮水印文字"
 }

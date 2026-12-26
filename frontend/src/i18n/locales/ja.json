@@ -3453,5 +3453,9 @@
   "settings.runtimes.packaging_title": "動的パッケージングレンダラー",
   "settings.runtimes.packaging_hint": "HTMLパッケージングテンプレートとモーショングラフィックスの描画に使用します。",
   "settings.runtimes.installed": "インストール済み",
-  "settings.runtimes.install_btn": "インストール"
+  "settings.runtimes.install_btn": "インストール",
+  "settings.branding.watermark_label": "Show clip watermark",
+  "settings.branding.watermark_hint": "Display custom text on rendered clip templates (e.g. your channel name). Turn off to hide it completely.",
+  "settings.branding.watermark_placeholder": "e.g. Made with AutoClip or your channel name",
+  "settings.branding.watermark_text_aria": "Clip watermark text"
 }
