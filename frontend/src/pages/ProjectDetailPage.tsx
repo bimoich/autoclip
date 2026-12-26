@@ -20,7 +20,7 @@ import FeedbackDialog from '../components/FeedbackDialog'
 import DiagnosticsDialog from '../features/diagnostics/DiagnosticsDialog'
 import FailureHint from '../features/diagnostics/FailureHint'
 import { nextLiveFailure } from '../features/diagnostics/failureHintPolicy'
-import { Btn, Icon, Segmented, Skeleton, SkeletonGrid, acToast } from '../ui'
+import { Btn, Icon, LoadingSpinner, Segmented, Skeleton, SkeletonGrid, acToast } from '../ui'
 import { openExternalLink } from '../utils/externalLinks'
 import { flagAssigned, useFlag } from '../analytics/flags'
 import { trackLegacyEntry } from '../analytics/studio'
@@ -171,6 +171,9 @@ const ProjectDetailPage: React.FC = () => {
   if (loading) {
     return (
       <div className="ac-page" aria-busy="true" aria-label={t("加载中")}>
+        <div style={{ display: 'flex', justifyContent: 'center', padding: '16px 0 24px' }}>
+          <LoadingSpinner label={t("加载中")} />
+        </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12, marginBottom: 28 }}>
           <Skeleton variant="text" width={88} height={14} />
           <Skeleton variant="text" width="42%" height={28} />

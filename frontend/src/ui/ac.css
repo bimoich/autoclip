@@ -1327,3 +1327,36 @@ details.ac-provider-model-block[open] > summary.ac-provider-model-group::before 
   align-items: center;
   gap: 2px;
 }
+
+.ac-spinner-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: var(--ac-muted);
+  font-size: 13px;
+}
+
+.ac-spinner-ring {
+  display: inline-block;
+  border-radius: 50%;
+  border: 2px solid var(--ac-line);
+  border-top-color: var(--ac-ink);
+  animation: ac-spin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+.ac-spinner-label {
+  color: var(--ac-muted);
+  font-weight: 500;
+}
+
+@keyframes ac-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ac-spinner-ring {
+    animation-duration: 1.8s;
+  }
+}

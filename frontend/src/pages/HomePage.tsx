@@ -24,7 +24,7 @@ import { syncFollowingCover } from '../features/settings/modelDefaults'
 import { recommendTimelineReplacement } from '../features/settings/timelineReplacement'
 import { analysisProviderId, listSwitchModelOptions, usableConnectionCount } from '../features/studio/switchModelOptions'
 import { studioApi } from '../features/studio/api'
-import { Btn, Icon, SkeletonGrid, acToast } from '../ui'
+import { Btn, Icon, LoadingSpinner, SkeletonGrid, acToast } from '../ui'
 import { useSimpleProgressStore } from '../stores/useSimpleProgressStore'
 import { Project, useProjectStore } from '../store/useProjectStore'
 import { useProjectPolling } from '../hooks/useProjectPolling'
@@ -459,7 +459,9 @@ export default function HomePage() {
             />
           )}
           {setupNeeded === null ? (
-            <div className="ac-home-boot-placeholder" data-testid="home-setup-loading" aria-busy="true" />
+            <div className="ac-home-boot-placeholder" data-testid="home-setup-loading" aria-busy="true" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <LoadingSpinner label={t('加载中')} />
+            </div>
           ) : (
             <div ref={importArea}><CreativeImport onImported={loadProjects} blocked={setupNeeded === true} onBlocked={() => setSetupRequest(n => n + 1)} onExample={() => void openExample()} exampleBusy={exampleBusy} externalTemplate={selectedTemplate} onTemplateChange={setSelectedTemplate} selectedStyleMeta={selectedStyleMeta} onLocalPreviewFile={f => localPreview.runWithFile(f, 'import_blocked_card')} localPreviewBusy={localPreview.busy} /></div>
           )}

@@ -149,17 +149,21 @@ export default function BatchScheduleDrawer({
   const [error, setError] = useState<string | null>(null)
   const [batchState, setBatchState] = useState<BatchScheduleResponse | null>(null)
 
+  const initializedKeyRef = useRef<string>('')
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      initializedKeyRef.current = ''
+      runId.current += 1
+      return
+    }
+    const initKey = `${projectId}:${completedVariants.length > 0 ? 'ready' : 'empty'}`
+    if (initializedKeyRef.current === initKey) return
+    initializedKeyRef.current = initKey
     setCheckedIds(completedVariants.map((v) => v.id))
     setError(null)
     setBatchState(null)
-  }, [open, completedVariants])
-
-  useEffect(() => {
-    if (!open) return
     setSlotOverrides({})
-  }, [open, activeProjectId])
+  }, [open, projectId, completedVariants])
 
   useEffect(() => {
     if (!open) return
@@ -308,18 +312,23 @@ export default function BatchScheduleDrawer({
         }
       }
 
+      const session = ++runId.current
       const started = await publishRecordsApi.batchSchedule(items)
+      if (runId.current !== session) return
       setBatchState(started)
       onScheduled?.()
 
       let latest = started
-      for (let i = 0; i < 20; i += 1) {
+      for (let i = 0; i < 300; i += 1) {
+        if (runId.current !== session) break
         if (latest.status === 'completed' || latest.status === 'partial' || latest.status === 'failed') break
-        await new Promise((resolve) => window.setTimeout(resolve, 1000))
+        await new Promise((resolve) => window.setTimeout(resolve, 1500))
+        if (runId.current !== session) break
         latest = await publishRecordsApi.batchScheduleStatus(started.batch_id)
+        if (runId.current !== session) break
         setBatchState(latest)
       }
-      onScheduled?.()
+      if (runId.current === session) onScheduled?.()
     } catch (err) {
       setError(readApiDetail(err, t('publish.batch.submit_failed')))
     } finally {

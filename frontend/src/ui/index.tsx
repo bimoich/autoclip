@@ -174,6 +174,13 @@ export const ProgressLine: React.FC<{ percent?: number; busy?: boolean }> = ({ p
   <div className={`ac-line${busy ? ' ac-line--busy' : ''}`}><i style={busy ? undefined : { width: `${Math.max(0, Math.min(100, percent))}%` }} /></div>
 )
 
+export const LoadingSpinner: React.FC<{ label?: string; size?: number }> = ({ label, size = 20 }) => (
+  <div className="ac-spinner-wrap" role="status" aria-live="polite">
+    <span className="ac-spinner-ring" style={{ width: size, height: size }} aria-hidden="true" />
+    {label ? <span className="ac-spinner-label">{label}</span> : null}
+  </div>
+)
+
 /* ---------- Dialog ---------- */
 export const DIALOG_ENTER_MS = 240
 export const DIALOG_EXIT_MS = 160

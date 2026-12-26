@@ -1,7 +1,8 @@
 import { Suspense, lazy, useEffect } from 'react'
 import { Routes, Route, useLocation } from 'react-router-dom'
 import { Layout } from 'antd'
-import { SkeletonGrid } from './ui'
+import { LoadingSpinner, SkeletonGrid } from './ui'
+import { t } from './i18n'
 import './styles/motion-pages.css'
 import HomePage from './pages/HomePage'
 import SettingsReturnListener from './features/studio/SettingsReturnListener'
@@ -34,6 +35,9 @@ const { Content } = Layout
 function RouteFallback() {
   return (
     <div className="ac-page" style={{ paddingTop: 40 }}>
+      <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 24 }}>
+        <LoadingSpinner label={t('加载中')} />
+      </div>
       <SkeletonGrid count={3} variant="project" />
     </div>
   )
