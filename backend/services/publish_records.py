@@ -112,6 +112,8 @@ def normalize_record(raw: dict[str, Any], *, project_id: str, project_name: str 
         "output_variant_id": raw.get("output_variant_id") or None,
         "channel": channel,
         "provider": channel,  # legacy alias preserved
+        "channel_id": str(raw.get("channel_id") or "") or None,
+        "channel_title": str(raw.get("channel_title") or "") or None,
         "platforms": platforms,
         "title": str(raw.get("title") or ""),
         "visibility": visibility,

@@ -24,6 +24,24 @@ const FILTERABLE_PLATFORMS = [
   'bluesky',
 ] as const
 
+const CHANNEL_ACCENTS = [
+  '#0f766e', // teal
+  '#b45309', // amber
+  '#1d4ed8', // cobalt
+  '#be123c', // rose
+  '#15803d', // emerald
+  '#c2410c', // rust
+] as const
+
+function channelAccent(key?: string | null): string | undefined {
+  if (!key) return undefined
+  let hash = 0
+  for (let i = 0; i < key.length; i += 1) {
+    hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0
+  }
+  return CHANNEL_ACCENTS[Math.abs(hash) % CHANNEL_ACCENTS.length]
+}
+
 const PLATFORM_ABBR: Record<string, string> = {
   youtube: 'YT',
   tiktok: 'TT',
@@ -376,26 +394,33 @@ export default function PublishCalendarPage() {
               <div className="ac-cal-empty">{t('publish.calendar.empty')}</div>
             ) : (
               <div className="ac-cal-list">
-                {records.map((rec) => (
-                  <button
-                    key={rec.record_id}
-                    type="button"
-                    className={`ac-cal-list-row${selectedId === rec.record_id ? ' selected' : ''}`}
-                    onClick={() => selectRecord(rec.record_id)}
-                  >
-                    <span className="ac-ev-time">
-                      <i className={`ac-sdot ${rec.status}`} aria-hidden />
-                      {recordLocalDateTimeLabel(rec)}
-                    </span>
-                    <span className="ac-ev-title">{rec.title || rec.clip_id}</span>
-                    <span className="ac-ev-plats">
-                      {rec.platforms.map((p) => PLATFORM_ABBR[p] || p).join(' · ')}
-                    </span>
-                    <span className={`ac-status-pill ${rec.status}`}>
-                      {t(`publish.calendar.status_${rec.status === 'submitted' ? 'submitted' : rec.status}`)}
-                    </span>
-                  </button>
-                ))}
+                {records.map((rec) => {
+                  const accent = channelAccent(rec.channel_id || rec.channel_title)
+                  return (
+                    <button
+                      key={rec.record_id}
+                      type="button"
+                      className={`ac-cal-list-row${selectedId === rec.record_id ? ' selected' : ''}`}
+                      style={accent ? { borderLeftWidth: 3, borderLeftColor: accent } : undefined}
+                      onClick={() => selectRecord(rec.record_id)}
+                    >
+                      <span className="ac-ev-time">
+                        <i className={`ac-sdot ${rec.status}`} aria-hidden />
+                        {recordLocalDateTimeLabel(rec)}
+                      </span>
+                      <span className="ac-ev-title">{rec.title || rec.clip_id}</span>
+                      <span className="ac-ev-plats">
+                        {rec.platforms.map((p) => PLATFORM_ABBR[p] || p).join(' · ')}
+                        {rec.channel_title && (
+                          <span style={{ marginLeft: 6, fontWeight: 600, color: accent }}>{rec.channel_title}</span>
+                        )}
+                      </span>
+                      <span className={`ac-status-pill ${rec.status}`}>
+                        {t(`publish.calendar.status_${rec.status === 'submitted' ? 'submitted' : rec.status}`)}
+                      </span>
+                    </button>
+                  )
+                })}
               </div>
             )
           ) : (
@@ -419,25 +444,34 @@ export default function PublishCalendarPage() {
                         <span>{d.getDate()}</span>
                         {k === todayStr && <span className="ac-cal-today-badge">{t('publish.calendar.today')}</span>}
                       </div>
-                      {items.map((rec) => (
-                        <button
-                          key={rec.record_id}
-                          type="button"
-                          className={`ac-ev-chip${selectedId === rec.record_id ? ' selected' : ''}`}
-                          onClick={() => selectRecord(rec.record_id)}
-                        >
-                          <div className="ac-ev-top">
-                            <span className="ac-ev-time">
-                              <i className={`ac-sdot ${rec.status}`} aria-hidden />
-                              {recordTimeLabel(rec)}
-                            </span>
-                            <span className="ac-ev-plats">
-                              {rec.platforms.map((p) => PLATFORM_ABBR[p] || p).join('·')}
-                            </span>
-                          </div>
-                          <div className="ac-ev-title">{rec.title || rec.clip_id}</div>
-                        </button>
-                      ))}
+                      {items.map((rec) => {
+                        const accent = channelAccent(rec.channel_id || rec.channel_title)
+                        return (
+                          <button
+                            key={rec.record_id}
+                            type="button"
+                            className={`ac-ev-chip${selectedId === rec.record_id ? ' selected' : ''}`}
+                            style={accent ? { borderLeftWidth: 3, borderLeftColor: accent } : undefined}
+                            onClick={() => selectRecord(rec.record_id)}
+                          >
+                            <div className="ac-ev-top">
+                              <span className="ac-ev-time">
+                                <i className={`ac-sdot ${rec.status}`} aria-hidden />
+                                {recordTimeLabel(rec)}
+                              </span>
+                              <span className="ac-ev-plats">
+                                {rec.platforms.map((p) => PLATFORM_ABBR[p] || p).join('·')}
+                              </span>
+                            </div>
+                            <div className="ac-ev-title">{rec.title || rec.clip_id}</div>
+                            {rec.channel_title && (
+                              <div className="ac-ev-channel" style={accent ? { color: accent } : undefined}>
+                                {rec.channel_title}
+                              </div>
+                            )}
+                          </button>
+                        )
+                      })}
                     </div>
                   )
                 })}

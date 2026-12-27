@@ -16,6 +16,8 @@ export interface UnifiedPublishRecord {
   output_variant_id?: string | null
   channel: string
   provider: string
+  channel_id?: string | null
+  channel_title?: string | null
   platforms: string[]
   title: string
   visibility: 'private' | 'public' | string
